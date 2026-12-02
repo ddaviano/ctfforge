@@ -80,9 +80,8 @@ static int list(int argc, char *argv[]) {
         }
     }
 
-    if (optind < argc) {
-        fprintf(stderr, "Error: Argumen tidak dikenal '%s'\n", argv[optind]);
-        return 1;
+    for(int i = optind;i < argc;i++) {
+        printf("File : %s\n", argv[i]);
     }
 
     if (year == -1) {

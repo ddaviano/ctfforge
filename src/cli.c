@@ -7,6 +7,63 @@
 #include <stdlib.h>
 #include <string.h>
 
+char *allocate_buffer(size_t size) {
+    char *buffer = malloc(size);
+    if (buffer == NULL) {
+        fprintf(stderr, "Error: alokasi memori gagal\n");
+        return NULL;
+    }
+    return buffer;
+}
+
+size_t calculate_buffer_size(char *keywords[], int count) {
+    size_t total = 0;
+    for (int i = 0; i < count; i++) {
+        if (keywords[i] == NULL) {
+            return 0;
+        }
+        total += strlen(keywords[i]);
+    }
+    total += count - 1;
+    total += 1;
+
+    return total;
+}
+
+char *join_keywords(char *keywords[], int count) {
+    if (keywords == NULL) {
+        fprintf(stderr, "Keywords kosong\n");
+        return NULL;
+    }
+
+    if (count <= 0) {
+        fprintf(stderr, "count tidak boleh kosong\n");
+        return NULL;
+    }
+    size_t size = calculate_buffer_size(keywords, count);
+    if (size == 0) {
+        fprintf(stderr, "Error: perhitungan ukuran buffer gagal\n");
+        return NULL;
+    }
+    char *buffer = allocate_buffer(size);
+
+    if (buffer == NULL) {
+        return NULL;
+    }
+
+    buffer[0] = '\0';
+
+    for (int i = 0; i < count; i++) {
+        if (i > 0) {
+            strcat(buffer, " ");
+        }
+
+        strcat(buffer, keywords[i]);
+    }
+
+    return buffer;
+}
+
 static void print_help(void) {
     puts("CTFForge - Local CTF Challenge Manager");
     puts("Usage : ");
@@ -80,9 +137,17 @@ static int list(int argc, char *argv[]) {
         }
     }
 
-    for(int i = optind;i < argc;i++) {
-        printf("File : %s\n", argv[i]);
+    char *keywords = NULL;
+
+    if(optind < argc) {
+        keywords = join_keywords(argv + optind, argc - optind);
+        if (keywords == NULL) {
+            return 1;
+        }
+        printf("Search : %s\n", keywords);
     }
+
+    free(keywords);
 
     if (year == -1) {
         printf("Menjalankan list -> Kategori: %s, Tahun: semua\n",

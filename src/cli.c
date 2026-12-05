@@ -8,6 +8,11 @@
 #include <stdlib.h>
 #include <string.h>
 
+#define COLOR_PWN "\033[31m"
+#define COLOR_REV   "\033[33m" 
+#define COLOR_RESET "\033[0m"  // normal
+
+
 static Challenge challenges[] = {
     {.id = 1,
      .name = "Buffer Overflow 1",
@@ -189,24 +194,22 @@ static void print_challenges(const char *category, int year,
 
         found = 1;
 
-        printf("ID       : %u\n", challenges[i].id);
-        printf("Name     : %s\n", challenges[i].name);
-        printf("Event    : %s\n", challenges[i].event);
-        printf("Category : ");
+        printf("[%u] %-20s (", challenges[i].id, challenges[i].name);
+
         switch (challenges[i].category) {
         case CATEGORY_PWN:
-            puts("pwn");
+            printf(COLOR_PWN "pwn" COLOR_RESET);
             break;
         case CATEGORY_REV:
-            puts("rev");
+            printf(COLOR_REV "rev" COLOR_RESET);
             break;
         case CATEGORY_UNKNOWN:
             puts("unknown");
             break;
         }
 
-        printf("Year     : %u\n", challenges[i].year);
-        printf("Path     : %s\n", challenges[i].path);
+        printf(", %u) @ %s\n", challenges[i].year, challenges[i].event);
+
     }
 
     if (!found)
@@ -283,13 +286,7 @@ static int list(int argc, char *argv[]) {
         }
 
         printf("Search : %s\n", keywords);
-    }
-
-    printf("Kategori: %s", category ? category : "semua");
-    if (year == -1)
-        printf(", Tahun: semua\n");
-    else
-        printf(", Tahun: %d\n", year);
+    } 
 
     print_challenges(category, year, keywords);
 

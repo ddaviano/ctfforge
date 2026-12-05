@@ -98,6 +98,19 @@ void db_free_all(Challenge *challenges, int count) {
 
 int db_insert(const char *name, const char *event, int category, int year, const char *path) {
     sqlite3_stmt *stmt;
+
+    const char *check_sql = "SELECT id FROM challenges WHERE path = ?;";
+
+    if (sqlite3_prepare_v2(db, check_sql, -1, &stmt, NULL) != SQLITE_OK) return 0;
+    sqlite3_bind_text(stmt, 1, path, -1, SQLITE_STATIC);
+
+    if (sqlite3_step(stmt) == SQLITE_ROW) {
+        sqlite3_finalize(stmt);
+        return 0;
+    }
+
+    sqlite3_finalize(stmt);
+
     const char *sql = "INSERT INTO challenges (name, event, category, year, path) VALUES (?, ?, ?, ?, ?);";
 
     if (sqlite3_prepare_v2(db, sql, -1, &stmt, NULL) != SQLITE_OK) return 0;

@@ -1,5 +1,8 @@
 #include "../include/ctfforge.h"
 #include "../include/storage.h"
+#include "../include/ingest.h"
+#include <sys/stat.h>
+#include <sys/types.h>
 #include <ctype.h>
 #include <errno.h>
 #include <getopt.h>
@@ -331,10 +334,66 @@ static int cmd_add(int argc, char *argv[]) {
     }
 
     if (db_insert(name, event, category, year, path)) {
-        printf("✅ Challenge '%s' berhasil ditambahkan!\n", name);
+        printf("[OK] Challenge '%s' berhasil ditambahkan!\n", name);
         return 0;
     } else {
-        fprintf(stderr, "❌ Gagal menambahkan challenge ke database.\n");
+        fprintf(stderr, "[x] Gagal menambahkan challenge ke database.\n");
+        return 1;
+    }
+}
+
+static int cmd_import(int argc, char *argv[]) {
+    if (argc < 3) {
+        fprintf(stderr, "Usage: ctfforge import <url>\n");
+        return 1;
+    }
+
+    const char *url = argv[2];
+    char filename[256] = {0};
+    char filepath[512] = {0};
+
+    get_filename_from_url(url, filename, sizeof(filename));
+
+    system("mkdir -p challenges");
+
+    snprintf(filepath, sizeof(filepath), "challenges/%s", filename);
+
+    printf("Mengundah dari %s...\n", url);
+
+    if (!download_file(url, filepath)) {
+        fprintf(stderr, "[x] Gagal mengunduh file dari URL\n");
+        return 1;
+    }
+
+    printf("[DONE] File disimpan di: %s\n", filepath);
+
+    if (strstr(filename, ".zip") || strstr(filename, ".tar") || strstr(filename, ".gz")) {
+        char extract_dir[512];
+        snprintf(extract_dir, sizeof(extract_dir), "challenges/%.*s", (int)(strlen(filename) - 4), filename);
+
+        mkdir(extract_dir, 0777);
+
+        printf("[INFO] Mengekstrak %s ke %s...\n", filename, extract_dir);
+
+        if (extract_archive(filepath, extract_dir)) {
+            printf("[DONE] Ekstrak berhasil!\n");
+            remove(filepath);
+            snprintf(filepath, sizeof(filepath), "%s", extract_dir);
+
+            char *dot = strrchr(filename, '.');
+            if (dot) *dot = '\0';
+
+        } else {
+            fprintf(stderr, "[FAIL] Gagal Mengekstrak archive.\n");
+            return 1;
+        }
+    }
+
+    if (db_insert(filename, "Imported Challenge", CATEGORY_PWN, 2025, filepath)) {
+        printf("[DONE] Challenge berhasil ditambahkan ke database\n");
+        return 0;
+    } else {
+        fprintf(stderr, "[WARN] File sudah ada di database\n");
         return 1;
     }
 }
@@ -355,7 +414,9 @@ int ctfforge_cli(int argc, char *argv[]) {
         rc = cmd_show(argc, argv);
     } else if (strcmp(argv[1], "add") == 0) {
         rc = cmd_add(argc, argv);
-    }else { 
+    } else if (strcmp(argv[1], "import") == 0) {
+        rc = cmd_import(argc, argv);
+    } else { 
         fprintf(stderr, "Unknown Command: %s\n", argv[1]); 
         rc = 1;
     }

@@ -1,13 +1,13 @@
 CC       = gcc
 CFLAGS   = -std=c11 -Wall -Wextra -Wpedantic -g
 CPPFLAGS = -Iinclude
-LDFLAGS  =
+LDFLAGS  = -lsqlite3
 
 SANITIZE     = -fsanitize=address,undefined
 TEST_CFLAGS  = $(CFLAGS) $(SANITIZE)
 TEST_LDFLAGS = $(LDFLAGS) $(SANITIZE)
 
-SRC    = src/main.c src/cli.c
+SRC    = src/main.c src/cli.c src/storage.c
 OBJ    = $(SRC:.c=.o)
 TARGET = build/ctfforge
 HEADER = include/ctfforge.h

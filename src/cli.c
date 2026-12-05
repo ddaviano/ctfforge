@@ -1,4 +1,5 @@
 #include "../include/ctfforge.h"
+#include "../include/storage.h"
 #include <ctype.h>
 #include <errno.h>
 #include <getopt.h>
@@ -7,32 +8,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-
 #define COLOR_PWN "\033[31m"
 #define COLOR_REV   "\033[33m" 
 #define COLOR_RESET "\033[0m"  // normal
-
-
-static Challenge challenges[] = {
-    {.id = 1,
-     .name = "Buffer Overflow 1",
-     .event = "picoCTF",
-     .category = CATEGORY_PWN,
-     .year = 2025,
-     .path = "picoCTF/buffer-overflow-1"},
-    {.id = 2,
-     .name = "Simple XOR",
-     .event = "CTF Example",
-     .category = CATEGORY_REV,
-     .year = 2024,
-     .path = "example/simple-xor"},
-    {.id = 3,
-     .name = "Stack Smash",
-     .event = "CTF Example",
-     .category = CATEGORY_PWN,
-     .year = 2025,
-     .path = "example/stack-smash"},
-};
 
 static int is_valid_number(const char *str) {
     if (str == NULL || *str == '\0') {
@@ -167,53 +145,33 @@ static int contains_ci(const char *heystack, const char *needle) {
     return 0;
 }
 
-static void print_challenges(const char *category, int year,
-                             const char *keywords) {
-    size_t count = sizeof(challenges) / sizeof(challenges[0]);
+static void print_challenges(const char *category, int year, const char *keywords) {
+    Challenge *challenges = NULL;
+    int count = db_get_all(&challenges);
+
     int found = 0;
 
-    for (size_t i = 0; i < count; i++) {
-
-        if (keywords != NULL && keywords[0] != '\0') {
-            if (!contains_ci(challenges[i].name, keywords)) {
-                continue;
-            }
-        }
-
+    for (int i = 0;i < count;i++) {
         if (category != NULL) {
-            if (strcmp(category, "pwn") == 0 &&
-                challenges[i].category != CATEGORY_PWN)
-                continue;
-            if (strcmp(category, "rev") == 0 &&
-                challenges[i].category != CATEGORY_REV)
-                continue;
+            if (strcmp(category, "pwn") == 0 && challenges[i].category != CATEGORY_PWN) continue;
+            if (strcmp(category, "rev") == 0 && challenges[i].category != CATEGORY_REV) continue;
         }
-
-        if (year != -1 && challenges[i].year != (unsigned int)year)
-            continue;
+        if (year != -1 && challenges[i].year != (unsigned char)year) continue;
+        if (keywords != NULL && keywords[0] != '\0' && !contains_ci(challenges[i].name, keywords)) continue;
 
         found = 1;
-
         printf("[%u] %-20s (", challenges[i].id, challenges[i].name);
-
-        switch (challenges[i].category) {
-        case CATEGORY_PWN:
-            printf(COLOR_PWN "pwn" COLOR_RESET);
-            break;
-        case CATEGORY_REV:
-            printf(COLOR_REV "rev" COLOR_RESET);
-            break;
-        case CATEGORY_UNKNOWN:
-            puts("unknown");
-            break;
+        switch(challenges[i].category) {
+            case CATEGORY_PWN: printf(COLOR_PWN "pwn" COLOR_RESET); break;
+            case CATEGORY_REV: printf(COLOR_REV "rev" COLOR_RESET); break;
+            default:           printf("Unknown\n"); break;
         }
-
         printf(", %u) @ %s\n", challenges[i].year, challenges[i].event);
-
     }
+    
+    if (!found) puts("Tidak ada tantangan yang cocok\n");
 
-    if (!found)
-        puts("Tidak ada tantangan yang cocok\n");
+    db_free_all(challenges, count);
 }
 
 static int list(int argc, char *argv[]) {
@@ -296,26 +254,22 @@ static int list(int argc, char *argv[]) {
 }
 
 int ctfforge_cli(int argc, char *argv[]) {
-    if (argc < 2) {
+    if (!db_init("ctfforge.db")) return 1;
+    db_seed_if_empty();
+    int rc = 0;
+
+    if (argc < 2) print_help();
+    else if (strcmp(argv[1], "-h") == 0 || strcmp(argv[1], "--help") == 0) {
         print_help();
-        return 0;
+    } else if (strcmp(argv[1], "-v") == 0 || strcmp(argv[1], "--version") == 0) {
+        puts("CTFForge v0.3.0");
+    } else if (strcmp(argv[1], "list") == 0) {
+        rc = list(argc, argv);
+    } else { 
+        fprintf(stderr, "Unknown Command: %s\n", argv[1]); 
+        rc = 1;
     }
 
-    if (strcmp(argv[1], "-h") == 0 || strcmp(argv[1], "--help") == 0) {
-        print_help();
-        return 0;
-    }
-
-    if (strcmp(argv[1], "-v") == 0 || strcmp(argv[1], "--version") == 0) {
-        puts("CTFForge v0.1.0");
-        return 0;
-    }
-
-    if (strcmp(argv[1], "list") == 0) {
-        return list(argc, argv);
-    }
-
-    fprintf(stderr, "Unknown Command: %s\n", argv[1]);
-
-    return 1;
+    db_close();
+    return rc;
 }

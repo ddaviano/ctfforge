@@ -16,3 +16,6 @@ core
 # Editor
 .vscode/
 *.swp
+
+# db
+*.db

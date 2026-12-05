@@ -2,7 +2,7 @@
 #define CTFFORGE_H
 
 typedef enum {
-  CATEGORY_UNKNOW = 0,
+  CATEGORY_UNKNOWN = 0,
   CATEGORY_PWN,
   CATEGORY_REV
 } ChallengeCategory;

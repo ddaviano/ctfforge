@@ -1,7 +1,18 @@
-# Compiled files
+# Build & Compiled files
 *.o
 /build/
+ctfforge
+
+# Test binaries
+test_langkah*
+test_review*
+tests/test_langkah*
+tests/test_review*
 
 # Debug files
 *.core
 core
+
+# Editor
+.vscode/
+*.swp

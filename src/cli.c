@@ -209,7 +209,7 @@ static int list(int argc, char *argv[]) {
             }
 
             errno = 0;
-
+ 
             value = strtol(optarg, &endptr, 10);
 
             if (errno == ERANGE || endptr == optarg || *endptr != '\0') {
@@ -253,6 +253,92 @@ static int list(int argc, char *argv[]) {
     return 0;
 }
 
+static int cmd_show(int argc, char *argv[]) {
+    if (argc < 3 || !is_valid_number(argv[2])) {
+        fprintf(stderr, "Usage: ctfforge show <id>\n");
+        return 1;
+    }
+
+    int target_id = atoi(argv[2]);
+    Challenge *challenges = NULL;
+    int count = db_get_all(&challenges);
+    int found = 0;
+
+    for (int i = 0;i < count;i++) {
+        if (challenges[i].id == (unsigned int)target_id) {
+            found = 1;
+            printf("ID       : %u\n", challenges[i].id);
+            printf("Name     : %s\n", challenges[i].name);
+            printf("Event    : %s\n", challenges[i].event);
+            printf("Category : ");
+            switch(challenges[i].category) {
+                case CATEGORY_PWN: printf(COLOR_PWN "pwn" COLOR_RESET "\n"); break;
+                case CATEGORY_REV: printf(COLOR_REV "rev" COLOR_RESET "\n"); break;
+                default: printf("Unknown\n"); break;
+            }
+            printf("Year     : %u\n", challenges[i].year);
+            printf("Path     : %s\n", challenges[i].path);
+            break;
+        }
+    }
+
+    if (!found) printf("Challenge dengan ID %d tidak ditemukan.\n", target_id);
+    db_free_all(challenges, count);
+    return 0;    
+}
+
+
+static int cmd_add(int argc, char *argv[]) {
+    char *name = NULL, *event = NULL, *path = NULL;
+    int category = 0, year = 0;
+    int opt;
+
+    optind = 2;
+    opterr = 0;
+
+    static const struct option options[] = {
+        {"name", required_argument, NULL, 'n'},
+        {"event", required_argument, NULL, 'e'},
+        {"category", required_argument, NULL, 'c'},
+        {"year", required_argument, NULL, 'y'},
+        {"path", required_argument, NULL, 'p'},
+        {NULL, 0, NULL, 0}
+    };
+
+    while ((opt = getopt_long(argc, argv, "n:e:c:y:p:", options, NULL)) != -1) {
+        switch (opt) {
+            case 'n': name = optarg; break;
+            case 'e': event = optarg; break;
+            case 'p': path = optarg; break;
+            case 'c':
+                if (strcmp(optarg, "pwn") == 0) category = CATEGORY_PWN;
+                else if (strcmp(optarg, "rev") == 0) category = CATEGORY_REV;
+                else { fprintf(stderr, "Error: kategori harus pwn/rev\n"); return 1; }
+                break;
+            case 'y':
+                if (!is_valid_number(optarg)) { fprintf(stderr, "Error: tahun harus angka\n"); return 1; }
+                year = atoi(optarg);
+                break;
+            case '?':
+                fprintf(stderr, "Error: Opsi tidak dikenali\n");
+                return 1;
+        }
+    }
+
+    if (!name || !event || !path || category == 0 || year == 0) {
+        fprintf(stderr, "Error: Field --name, --event, --category, --year, --path wajib diisi.\n");
+        return 1;
+    }
+
+    if (db_insert(name, event, category, year, path)) {
+        printf("✅ Challenge '%s' berhasil ditambahkan!\n", name);
+        return 0;
+    } else {
+        fprintf(stderr, "❌ Gagal menambahkan challenge ke database.\n");
+        return 1;
+    }
+}
+
 int ctfforge_cli(int argc, char *argv[]) {
     if (!db_init("ctfforge.db")) return 1;
     db_seed_if_empty();
@@ -262,10 +348,14 @@ int ctfforge_cli(int argc, char *argv[]) {
     else if (strcmp(argv[1], "-h") == 0 || strcmp(argv[1], "--help") == 0) {
         print_help();
     } else if (strcmp(argv[1], "-v") == 0 || strcmp(argv[1], "--version") == 0) {
-        puts("CTFForge v0.3.0");
+        puts("CTFForge v0.4.0");
     } else if (strcmp(argv[1], "list") == 0) {
         rc = list(argc, argv);
-    } else { 
+    } else if (strcmp(argv[1], "show") == 0) {
+        rc = cmd_show(argc, argv);
+    } else if (strcmp(argv[1], "add") == 0) {
+        rc = cmd_add(argc, argv);
+    }else { 
         fprintf(stderr, "Unknown Command: %s\n", argv[1]); 
         rc = 1;
     }

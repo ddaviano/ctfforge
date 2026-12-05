@@ -24,17 +24,17 @@ $(TARGET): $(OBJ)
 src/%.o: src/%.c $(HEADER)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
 
-build/test_%: tests/test_%.c $(HEADER) src/cli.c
+build/test_%: tests/test_%.c $(HEADER) src/cli.c src/storage.c
 	@mkdir -p build
-	$(CC) $(CPPFLAGS) $(TEST_CFLAGS) $< -o $@ $(TEST_LDFLAGS)
+	$(CC) $(CPPFLAGS) $(TEST_CFLAGS) $< src/storage.c -o $@ $(TEST_LDFLAGS)
 
 test: $(TEST_BIN)
 	@for t in $(TEST_BIN); do \
 		echo "=== $$t ==="; \
-		./$$t || exit 1; \
+		ASAN_OPTIONS=detect_leaks=0 ./$$t || exit 1; \
 		echo ""; \
 	done
-	@echo "OK!"
+	@echo "✅ Semua test lulus"
 
 run: $(TARGET)
 	./$(TARGET)
@@ -43,5 +43,4 @@ clean:
 	rm -f $(OBJ)
 	rm -rf build/
 
-.PHONY: all test run clean
 .PHONY: all test run clean

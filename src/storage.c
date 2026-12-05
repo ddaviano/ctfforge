@@ -95,3 +95,21 @@ void db_free_all(Challenge *challenges, int count) {
     }
     free(challenges);
 }
+
+int db_insert(const char *name, const char *event, int category, int year, const char *path) {
+    sqlite3_stmt *stmt;
+    const char *sql = "INSERT INTO challenges (name, event, category, year, path) VALUES (?, ?, ?, ?, ?);";
+
+    if (sqlite3_prepare_v2(db, sql, -1, &stmt, NULL) != SQLITE_OK) return 0;
+
+    sqlite3_bind_text(stmt, 1, name, -1, SQLITE_STATIC);
+    sqlite3_bind_text(stmt, 2, event, -1, SQLITE_STATIC);
+    sqlite3_bind_int(stmt, 3, category);
+    sqlite3_bind_int(stmt, 4, year);
+    sqlite3_bind_text(stmt, 5, path, -1, SQLITE_STATIC);
+
+    int rc = sqlite3_step(stmt);
+    sqlite3_finalize(stmt);
+
+    return rc == SQLITE_DONE;
+}

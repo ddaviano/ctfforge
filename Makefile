@@ -1,49 +1,67 @@
 CC       = gcc
-CFLAGS   = -std=c11 -Wall -Wextra -Wpedantic -g
+CFLAGS   = -std=c11 -Wall -Wextra -Wpedantic -g -MMD -MP
 CPPFLAGS = -Iinclude
-LDFLAGS  = -lsqlite3 -lcurl -larchive
+LDLIBS   = -lsqlite3 -lcurl -larchive
 
 SANITIZE     = -fsanitize=address,undefined
 TEST_CFLAGS  = $(CFLAGS) $(SANITIZE)
-TEST_LDFLAGS = $(LDFLAGS) $(SANITIZE)
+TEST_LDFLAGS = $(SANITIZE)
 
 SRC    = src/main.c src/cli.c src/storage.c src/ingest.c src/utils.c \
          src/commands/cmd_list.c src/commands/cmd_show.c \
          src/commands/cmd_add.c src/commands/cmd_import.c
 OBJ    = $(SRC:.c=.o)
 TARGET = build/ctfforge
-HEADER = include/ctfforge.h
 
 TEST_SRC   = $(filter-out src/main.c, $(SRC))
-TEST_FILES = $(wildcard tests/test_*.c)
-TEST_BIN   = $(patsubst tests/%.c,build/%,$(TEST_FILES))
+
+# Pisahkan file test
+ALL_TEST_FILES    = $(wildcard tests/test_*.c)
+UNIT_FILES        = $(filter-out tests/test_download.c, $(ALL_TEST_FILES))
+INTEGRATION_FILES = tests/test_download.c
+
+UNIT_BIN          = $(patsubst tests/%.c,build/%,$(UNIT_FILES))
+INTEGRATION_BIN   = $(patsubst tests/%.c,build/%,$(INTEGRATION_FILES))
 
 all: $(TARGET)
 
 $(TARGET): $(OBJ)
 	@mkdir -p build
-	$(CC) $(LDFLAGS) $(OBJ) -o $(TARGET)
+	$(CC) $(OBJ) -o $(TARGET) $(LDLIBS)
 
-src/%.o: src/%.c $(HEADER)
+src/%.o: src/%.c
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
 
-build/test_%: tests/test_%.c $(HEADER) $(TEST_SRC)
+build/test_%: tests/test_%.c $(TEST_SRC)
 	@mkdir -p build
-	$(CC) $(CPPFLAGS) $(TEST_CFLAGS) $< $(TEST_SRC) -o $@ $(TEST_LDFLAGS)
+	$(CC) $(CPPFLAGS) $(TEST_CFLAGS) $< $(TEST_SRC) -o $@ $(TEST_LDFLAGS) $(LDLIBS)
 
-test: $(TEST_BIN)
-	@for t in $(TEST_BIN); do \
+# Target test offline (Cepat, tanpa internet)
+test: $(UNIT_BIN)
+	@for t in $(UNIT_BIN); do \
 		echo "=== $$t ==="; \
-		ASAN_OPTIONS=detect_leaks=0 ./$$t || exit 1; \
+		LSAN_OPTIONS=suppressions=.lsan_suppressions ./$$t || exit 1; \
 		echo ""; \
 	done
-	@echo "✅ Semua test lulus"
+	@echo "✅ Semua unit test lulus"
+
+# Target test online (Butuh internet)
+test-integration: $(INTEGRATION_BIN)
+	@for t in $(INTEGRATION_BIN); do \
+		echo "=== $$t ==="; \
+		LSAN_OPTIONS=suppressions=.lsan_suppressions ./$$t || exit 1; \
+		echo ""; \
+	done
+	@echo "✅ Integration test lulus"
 
 run: $(TARGET)
 	./$(TARGET)
 
 clean:
 	rm -f $(OBJ)
+	rm -f $(OBJ:.o=.d)
 	rm -rf build/
 
-.PHONY: all test run clean
+.PHONY: all test test-integration run clean
+
+-include $(OBJ:.o=.d)

@@ -16,6 +16,9 @@ void print_help(void) {
     puts("");
     puts("Commands:");
     puts("  list                       List challenges");
+    puts("  show <id>                  Show challenge detail");
+    puts("  add [options]              Add a new challenge manually");
+    puts("  import <url>               Import challenge from URL");
     puts("  --help, -h                 Show this help");
     puts("  --version, -v              Show version");
     puts("");
@@ -32,20 +35,24 @@ void print_help(void) {
 }
 
 int ctfforge_cli(int argc, char *argv[]) {
-    if (!db_init("ctfforge.db")) {
-        return 1;
-    }
-    db_seed_if_empty();
-
-    int rc = 0;
-
     if (argc < 2) {
         print_help();
+        return 0;
     } else if (strcmp(argv[1], "--help") == 0 || strcmp(argv[1], "-h") == 0) {
         print_help();
+        return 0;
     } else if (strcmp(argv[1], "--version") == 0 || strcmp(argv[1], "-v") == 0) {
-        puts("CTFForge v0.6.0"); // Versi baru
-    } else if (strcmp(argv[1], "list") == 0) {
+        puts("CTFForge v0.6.0");
+        return 0;
+    }
+
+    if (!db_init("ctfforge.db")) {
+        fprintf(stderr, "Error: Gagal membuka atau membuat database.\n");
+        return 1;
+    }
+
+    int rc = 0;
+    if (strcmp(argv[1], "list") == 0) {
         rc = cmd_list(argc, argv);
     } else if (strcmp(argv[1], "show") == 0) {
         rc = cmd_show(argc, argv);

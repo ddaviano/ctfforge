@@ -6,9 +6,20 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
 #define COLOR_PWN "\033[31m"
 #define COLOR_REV "\033[33m"
 #define COLOR_RESET "\033[0m"
+
+static void print_safe(const char *str) {
+    if (!str)
+        return;
+    for (int i = 0; str[i] != '\0'; i++) {
+        if (str[i] >= 32 && str[i] <= 126) {
+            putchar(str[i]);
+        }
+    }
+}
 
 void print_challenges(const char *category, int year, const char *keywords) {
     Challenge *challenges = NULL;
@@ -25,14 +36,23 @@ void print_challenges(const char *category, int year, const char *keywords) {
                 challenges[i].category != CATEGORY_REV)
                 continue;
         }
-        if (year != -1 && challenges[i].year != (unsigned char)year)
+        if (year != -1 && challenges[i].year != (unsigned int)year)
             continue;
         if (keywords != NULL && keywords[0] != '\0' &&
             !contains_ci(challenges[i].name, keywords))
             continue;
 
         found = 1;
-        printf("[%u] %-20s (", challenges[i].id, challenges[i].name);
+
+        printf("[%u] ", challenges[i].id);
+        print_safe(challenges[i].name);
+
+        int name_len = strlen(challenges[i].name);
+        int padding = (name_len < 20) ? (20 - name_len) : 1;
+        for (int p = 0; p < padding; p++)
+            putchar(' ');
+
+        printf(" (");
         switch (challenges[i].category) {
         case CATEGORY_PWN:
             printf(COLOR_PWN "pwn" COLOR_RESET);
@@ -41,14 +61,17 @@ void print_challenges(const char *category, int year, const char *keywords) {
             printf(COLOR_REV "rev" COLOR_RESET);
             break;
         default:
-            printf("Unknown\n");
+            printf("Unknown");
             break;
         }
-        printf(", %u) @ %s\n", challenges[i].year, challenges[i].event);
+
+        printf(", %u) @ ", challenges[i].year);
+        print_safe(challenges[i].event);
+        putchar('\n');
     }
 
     if (!found)
-        puts("Tidak ada tantangan yang cocok\n");
+        puts("Tidak ada tantangan yang cocok");
 
     db_free_all(challenges, count);
 }
@@ -88,7 +111,6 @@ int cmd_list(int argc, char *argv[]) {
             }
 
             errno = 0;
-
             value = strtol(optarg, &endptr, 10);
 
             if (errno == ERANGE || endptr == optarg || *endptr != '\0') {
@@ -98,14 +120,13 @@ int cmd_list(int argc, char *argv[]) {
 
             if (value < 2000 || value > 2100) {
                 fprintf(stderr,
-                        "Error: invalid year '%lu' (must be between 2000 and "
+                        "Error: invalid year '%ld' (must be between 2000 and "
                         "2100)\n",
                         value);
                 return 1;
             }
 
             year = (int)value;
-
             break;
         case 'h':
             print_help();
@@ -121,7 +142,6 @@ int cmd_list(int argc, char *argv[]) {
         if (keywords == NULL) {
             return 1;
         }
-
         printf("Search : %s\n", keywords);
     }
 

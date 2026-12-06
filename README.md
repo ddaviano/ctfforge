@@ -1,37 +1,58 @@
 # CTFForge
 
-**CTFForge** is a local CTF challenge manager written in C.
+**CTFForge** is a local CTF challenge manager written in C (C11). 
+It aims to provide a fast, secure, and modular command-line interface for organizing, downloading, and managing local Capture The Flag (CTF) challenges, primarily focused on Pwn and Rev.
 
-The project aims to provide a command-line interface for organizing, discovering, and managing local Capture The Flag (CTF) challenges.
+## Status: v0.6.0 (Security Hardened)
 
-## Current Features
+Features are being implemented incrementally as part of an ongoing C programming and cybersecurity learning project.
 
-- [x] Basic CLI structure
-- [x] Command dispatcher
-- [x] `--help` option
-- [x] `--version` option
-- [x] `list` command
-- [x] Category filtering arguments
-- [x] Year filtering arguments
-- [x] Input validation
+## Features
 
-## Planned Features
+- [x] `list` command — show all challenges (filter by category, year, and keyword)
+- [x] `show <id>` — show challenge details
+- [x] `add` — add a new challenge manually
+- [x] `import <url>` — download, extract (zip/tar), and add challenges directly from a URL
+- [x] SQLite database backend (Stored in `~/.local/share/ctfforge/`)
+- [x] Security mitigations: Zip Slip protection, Terminal Injection protection, Integer Overflow protection.
 
-- [ ] Challenge directory scanner
-- [ ] Challenge metadata management
-- [ ] Search and filtering
-- [ ] SQLite integration
-- [ ] ELF file inspection
-- [ ] Challenge runtime management
+## Dependencies
 
-## Development Status
+Ensure you have the required libraries installed (example for Fedora):
 
-CTFForge is currently under active development. Features are being implemented incrementally as part of an ongoing C programming and cybersecurity learning project.
+```bash
+sudo dnf install gcc make sqlite-devel libcurl-devel libarchive-devel
+```
 
-## Language
+## Build
 
-C
+```bash
+make
+```
 
-## Platform
+## Usage
 
-Linux
+```bash
+./build/ctfforge                          # Show help
+./build/ctfforge --version                # Show version
+./build/ctfforge list                     # List all challenges
+./build/ctfforge list -c pwn              # Filter by category
+./build/ctfforge list -y 2024             # Filter by year
+./build/ctfforge show 1                   # Show challenge details
+./build/ctfforge add -n "Name" -e "Event" -c pwn -y 2024 -p "path/to/file"
+./build/ctfforge import [https://example.com/chall.zip](https://example.com/chall.zip)
+```
+
+## Testing
+
+```bash
+# Run offline unit tests (fast, no internet required)
+make test
+
+# Run integration tests (requires internet)
+make test-integration
+```
+
+## License
+
+This project is licensed under the MIT License - see the LICENSE file for details.

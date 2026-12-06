@@ -14,25 +14,24 @@ int is_valid_number(const char *str) {
             return 0;
         }
     }
-
     return 1;
 }
 
-int contains_ci(const char *heystack, const char *needle) {
+int contains_ci(const char *haystack, const char *needle) {
     if (needle == NULL || *needle == '\0') {
         return 1;
     }
 
-    if (heystack == NULL) {
+    if (haystack == NULL) {
         return 0;
     }
 
     size_t nlen = strlen(needle);
 
-    for (size_t i = 0; heystack[i] != '\0'; i++) {
+    for (size_t i = 0; haystack[i] != '\0'; i++) {
         size_t j = 0;
-        while (j < nlen && heystack[i + j] != '\0' &&
-               tolower((unsigned char)heystack[i + j]) ==
+        while (j < nlen && haystack[i + j] != '\0' &&
+               tolower((unsigned char)haystack[i + j]) ==
                    tolower((unsigned char)needle[j])) {
             j++;
         }
@@ -63,19 +62,20 @@ char *join_keywords(char *keywords[], int count) {
     }
 
     char *buffer = allocate_buffer(size);
-
     if (buffer == NULL) {
         return NULL;
     }
 
-    buffer[0] = '\0';
-
+    char *p = buffer;
     for (int i = 0; i < count; i++) {
         if (i > 0) {
-            strcat(buffer, " ");
+            *p++ = ' ';
         }
-        strcat(buffer, keywords[i]);
+        size_t len = strlen(keywords[i]);
+        memcpy(p, keywords[i], len);
+        p += len;
     }
+    *p = '\0';
 
     return buffer;
 }

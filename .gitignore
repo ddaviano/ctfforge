@@ -1,5 +1,6 @@
 # Build & Compiled files
 *.o
+*.d
 /build/
 ctfforge
 

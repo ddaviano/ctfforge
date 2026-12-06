@@ -17,5 +17,6 @@ typedef struct {
 } Challenge;
 
 int ctfforge_cli(int argc, char *argv[]);
+void print_help(void);
 
 #endif

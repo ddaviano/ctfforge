@@ -2,7 +2,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "../src/cli.c"
+#include "../include/utils.h"
 
 int main(void) {
     // is_valid_number

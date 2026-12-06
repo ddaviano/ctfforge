@@ -1,0 +1,116 @@
+#include "../include/utils.h"
+#include <ctype.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+int is_valid_number(const char *str) {
+    if (str == NULL || *str == '\0') {
+        return 0;
+    }
+
+    for (size_t i = 0; str[i] != '\0'; i++) {
+        if (!isdigit((unsigned char)str[i])) {
+            return 0;
+        }
+    }
+
+    return 1;
+}
+
+int contains_ci(const char *heystack, const char *needle) {
+    if (needle == NULL || *needle == '\0') {
+        return 1;
+    }
+
+    if (heystack == NULL) {
+        return 0;
+    }
+
+    size_t nlen = strlen(needle);
+
+    for (size_t i = 0; heystack[i] != '\0'; i++) {
+        size_t j = 0;
+        while (j < nlen && heystack[i + j] != '\0' &&
+               tolower((unsigned char)heystack[i + j]) ==
+                   tolower((unsigned char)needle[j])) {
+            j++;
+        }
+
+        if (j == nlen) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+char *join_keywords(char *keywords[], int count) {
+    if (keywords == NULL) {
+        fprintf(stderr, "Error: keywords is NULL\n");
+        return NULL;
+    }
+
+    if (count <= 0) {
+        fprintf(stderr, "Error: count must be > 0\n");
+        return NULL;
+    }
+
+    size_t size = calculate_buffer_size(keywords, count);
+
+    if (size == 0) {
+        fprintf(stderr, "Error: Invalid keywords (NULL Element)\n");
+        return NULL;
+    }
+
+    char *buffer = allocate_buffer(size);
+
+    if (buffer == NULL) {
+        return NULL;
+    }
+
+    buffer[0] = '\0';
+
+    for (int i = 0; i < count; i++) {
+        if (i > 0) {
+            strcat(buffer, " ");
+        }
+        strcat(buffer, keywords[i]);
+    }
+
+    return buffer;
+}
+
+char *allocate_buffer(size_t size) {
+    char *buffer = malloc(size);
+
+    if (buffer == NULL) {
+        fprintf(stderr, "Error: alokasi memori gagal\n");
+        return NULL;
+    }
+
+    return buffer;
+}
+
+size_t calculate_buffer_size(char *keywords[], int count) {
+    if (keywords == NULL) {
+        return 0;
+    }
+
+    if (count <= 0) {
+        return 0;
+    }
+
+    size_t total = 0;
+
+    for (int i = 0; i < count; i++) {
+        if (keywords[i] == NULL) {
+            return 0;
+        }
+
+        total += strlen(keywords[i]);
+    }
+
+    total += (count - 1);
+    total += 1;
+    return total;
+}

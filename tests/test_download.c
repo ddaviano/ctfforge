@@ -1,5 +1,5 @@
 #include <stdio.h>
-#include "../src/ingest.c"
+#include "../include/ingest.h"
 
 int main(void) {
     printf("Mencoba download gambar dari internet...\n");

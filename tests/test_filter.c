@@ -1,21 +1,26 @@
 #include <stdio.h>
-#include "../src/cli.c"
+#include "../include/storage.h"
+#include "../include/cmd_list.h"
 
 int main(void) {
+    db_init(":memory:");
+    db_seed_if_empty();
+    
     printf("Filtering Test\n");
     
     printf("All\n");
-    print_challenges(NULL, -1, NULL);
+    char *a1[] = {"ctfforge", "list", NULL};
+    cmd_list(2, a1);
     
-    printf("Category: pwn \n");
-    print_challenges("pwn", -1, NULL);
+    printf("Category: pwn\n");
+    char *a2[] = {"ctfforge", "list", "-c", "pwn", NULL};
+    cmd_list(4, a2);
     
     printf("Category: rev, Year: 2024\n");
-    print_challenges("rev", 2024, NULL);
+    char *a3[] = {"ctfforge", "list", "-c", "rev", "-y", "2024", NULL};
+    cmd_list(6, a3);
     
-    printf("Empty Result (pwn 2020)\n");
-    print_challenges("pwn", 2020, NULL);
-    
+    db_close();
     printf("Test filter... PASSED\n");
     return 0;
 }

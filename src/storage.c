@@ -17,7 +17,8 @@ int db_init(const char *filename) {
 
     int current_version = 0;
     sqlite3_stmt *stmt;
-    if (sqlite3_prepare_v2(db, "PRAGMA user_version;", -1, &stmt, NULL) == SQLITE_OK) {
+    if (sqlite3_prepare_v2(db, "PRAGMA user_version;", -1, &stmt, NULL) ==
+        SQLITE_OK) {
         if (sqlite3_step(stmt) == SQLITE_ROW) {
             current_version = sqlite3_column_int(stmt, 0);
         }
@@ -25,16 +26,15 @@ int db_init(const char *filename) {
     }
 
     if (current_version == 0) {
-        const char *sql = 
-            "CREATE TABLE IF NOT EXISTS challenges ("
-            "id INTEGER PRIMARY KEY AUTOINCREMENT,"
-            "name TEXT NOT NULL,"
-            "event TEXT NOT NULL,"
-            "category INTEGER NOT NULL,"
-            "year INTEGER NOT NULL,"
-            "path TEXT NOT NULL UNIQUE"
-            ");"
-            "PRAGMA user_version = 1;";
+        const char *sql = "CREATE TABLE IF NOT EXISTS challenges ("
+                          "id INTEGER PRIMARY KEY AUTOINCREMENT,"
+                          "name TEXT NOT NULL,"
+                          "event TEXT NOT NULL,"
+                          "category INTEGER NOT NULL,"
+                          "year INTEGER NOT NULL,"
+                          "path TEXT NOT NULL UNIQUE"
+                          ");"
+                          "PRAGMA user_version = 1;";
 
         char *err_msg = NULL;
         if (sqlite3_exec(db, sql, 0, 0, &err_msg) != SQLITE_OK) {
@@ -58,21 +58,23 @@ void db_close(void) {
 
 int db_get_all(Challenge **out_challenges) {
     sqlite3_stmt *stmt;
-    const char *sql = "SELECT id, name, event, category, year, path FROM challenges;";
-    
-    if (sqlite3_prepare_v2(db, sql, -1, &stmt, NULL) != SQLITE_OK) return 0;
+    const char *sql =
+        "SELECT id, name, event, category, year, path FROM challenges;";
+
+    if (sqlite3_prepare_v2(db, sql, -1, &stmt, NULL) != SQLITE_OK)
+        return 0;
 
     int count = 0;
     int capacity = 10;
     Challenge *arr = malloc(capacity * sizeof(Challenge));
-    if (!arr) return 0; // Cek malloc
+    if (!arr)
+        return 0;
 
     while (sqlite3_step(stmt) == SQLITE_ROW) {
         if (count >= capacity) {
             capacity *= 2;
             Challenge *new_arr = realloc(arr, capacity * sizeof(Challenge));
             if (!new_arr) {
-                // Jika realloc gagal, bersihkan yang sudah ada
                 db_free_all(arr, count);
                 sqlite3_finalize(stmt);
                 return 0;
@@ -81,15 +83,15 @@ int db_get_all(Challenge **out_challenges) {
         }
 
         arr[count].id = sqlite3_column_int(stmt, 0);
-        
+
         const char *n = (const char *)sqlite3_column_text(stmt, 1);
         const char *e = (const char *)sqlite3_column_text(stmt, 2);
         const char *p = (const char *)sqlite3_column_text(stmt, 5);
-        
+
         arr[count].name = n ? strdup(n) : strdup("(null)");
         arr[count].event = e ? strdup(e) : strdup("(null)");
         arr[count].path = p ? strdup(p) : strdup("(null)");
-        
+
         arr[count].category = (ChallengeCategory)sqlite3_column_int(stmt, 3);
         arr[count].year = sqlite3_column_int(stmt, 4);
         count++;
@@ -106,7 +108,8 @@ int db_get_all(Challenge **out_challenges) {
 }
 
 void db_free_all(Challenge *challenges, int count) {
-    if (!challenges) return;
+    if (!challenges)
+        return;
     for (int i = 0; i < count; i++) {
         free(challenges[i].name);
         free(challenges[i].event);
@@ -115,12 +118,14 @@ void db_free_all(Challenge *challenges, int count) {
     free(challenges);
 }
 
-int db_insert(const char *name, const char *event, int category, int year, const char *path) {
+int db_insert(const char *name, const char *event, int category, int year,
+              const char *path) {
     sqlite3_stmt *stmt;
 
     const char *check_sql = "SELECT id FROM challenges WHERE path = ?;";
 
-    if (sqlite3_prepare_v2(db, check_sql, -1, &stmt, NULL) != SQLITE_OK) return -1;
+    if (sqlite3_prepare_v2(db, check_sql, -1, &stmt, NULL) != SQLITE_OK)
+        return -1;
     sqlite3_bind_text(stmt, 1, path, -1, SQLITE_STATIC);
 
     if (sqlite3_step(stmt) == SQLITE_ROW) {
@@ -130,9 +135,11 @@ int db_insert(const char *name, const char *event, int category, int year, const
 
     sqlite3_finalize(stmt);
 
-    const char *sql = "INSERT INTO challenges (name, event, category, year, path) VALUES (?, ?, ?, ?, ?);";
+    const char *sql = "INSERT INTO challenges (name, event, category, year, "
+                      "path) VALUES (?, ?, ?, ?, ?);";
 
-    if (sqlite3_prepare_v2(db, sql, -1, &stmt, NULL) != SQLITE_OK) return -1;
+    if (sqlite3_prepare_v2(db, sql, -1, &stmt, NULL) != SQLITE_OK)
+        return -1;
 
     sqlite3_bind_text(stmt, 1, name, -1, SQLITE_STATIC);
     sqlite3_bind_text(stmt, 2, event, -1, SQLITE_STATIC);

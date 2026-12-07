@@ -40,7 +40,7 @@ build/test_%: tests/test_%.c $(TEST_SRC)
 	@mkdir -p build
 	$(CC) $(CPPFLAGS) $(TEST_CFLAGS) $< $(TEST_SRC) -o $@ $(TEST_LDFLAGS) $(LDLIBS)
 
-test: $(UNIT_BIN)
+test: $(TARGET) $(UNIT_BIN)
 	@for t in $(UNIT_BIN); do \
 		echo "=== $$t ==="; \
 		LSAN_OPTIONS=suppressions=.lsan_suppressions ./$$t || exit 1; \

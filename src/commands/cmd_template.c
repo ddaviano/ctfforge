@@ -99,6 +99,31 @@ static void write_notes_md(const char *notes_path, const Challenge *chal,
     fclose(fp);
 }
 
+static void write_dummy_flag(const char *target_dir) {
+    char flag_path[640];
+    int fn = snprintf(flag_path, sizeof(flag_path), "%s/flag.txt", target_dir);
+    if (fn < 0 || (size_t)fn >= sizeof(flag_path)) {
+        return;
+    }
+
+    struct stat st;
+    if (lstat(flag_path, &st) == 0) {
+        return;
+    }
+
+    FILE *fp = fopen(flag_path, "w");
+    if (!fp) {
+        return;
+    }
+
+    fputs("CTF{dummy_flag_for_local_testing}\n", fp);
+    if (fclose(fp) == 0) {
+        printf("[OK] Dummy flag dibuat di: ");
+        print_safe(flag_path);
+        putchar('\n');
+    }
+}
+
 int cmd_template(int argc, char *argv[]) {
     int sub_argc = argc - 1;
     char **sub_argv = argv + 1;
@@ -267,12 +292,19 @@ int cmd_template(int argc, char *argv[]) {
     fputs("    main()\n", fp);
 
     int close_rc = fclose(fp);
-    write_notes_md(notes_path, &chal, &info, has_elf, libc_ref, force);
-    db_free_challenge(&chal);
     if (close_rc != 0) {
         fprintf(stderr, "Error: Gagal menulis solve.py dengan sempurna.\n");
+        db_free_challenge(&chal);
         return 1;
     }
+
+    write_notes_md(notes_path, &chal, &info, has_elf, libc_ref, force);
+    write_dummy_flag(target_dir);
+    if (has_elf && chal.binary_path && chal.binary_path[0] != '\0') {
+        elf_ensure_executable(chal.binary_path);
+    }
+
+    db_free_challenge(&chal);
 
     printf("[OK] Template dibuat di: ");
     print_safe(solve_path);

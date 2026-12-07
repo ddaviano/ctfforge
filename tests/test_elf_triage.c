@@ -91,6 +91,40 @@ static void test_find_binary_in_dir(const char *tmp_dir) {
     assert(has_df == 1);
 }
 
+static void test_git_lfs_pointer_rejected(const char *tmp_dir) {
+    char lfs_path[512];
+    snprintf(lfs_path, sizeof(lfs_path), "%s/lfs_chall", tmp_dir);
+    FILE *fp = fopen(lfs_path, "w");
+    assert(fp != NULL);
+    fputs("version https://git-lfs.github.com/spec/v1\n"
+          "oid sha256:4d7a214614ab2935c943f9e0ff69d22eadbb8f32b1258daaa5e2ca24d17e2393\n"
+          "size 16384\n",
+          fp);
+    fclose(fp);
+
+    ElfTriage info;
+    assert(elf_analyze_file(lfs_path, &info) == 0);
+    assert(info.is_elf == 0);
+}
+
+static void test_ensure_executable(const char *tmp_dir) {
+    char bin_path[512];
+    snprintf(bin_path, sizeof(bin_path), "%s/non_exec_bin", tmp_dir);
+    FILE *fp = fopen(bin_path, "w");
+    assert(fp != NULL);
+    fputs("dummy", fp);
+    fclose(fp);
+
+    assert(chmod(bin_path, 0644) == 0);
+    struct stat st;
+    assert(stat(bin_path, &st) == 0);
+    assert((st.st_mode & S_IXUSR) == 0);
+
+    assert(elf_ensure_executable(bin_path) == 1);
+    assert(stat(bin_path, &st) == 0);
+    assert((st.st_mode & S_IXUSR) != 0);
+}
+
 int main(void) {
     test_analyze_self_binary();
 
@@ -100,6 +134,8 @@ int main(void) {
 
     test_reject_non_and_corrupt_elf(tmp_dir);
     test_find_binary_in_dir(tmp_dir);
+    test_git_lfs_pointer_rejected(tmp_dir);
+    test_ensure_executable(tmp_dir);
 
     assert(remove_dir_recursive(tmp_dir) == 0);
     printf("Test elf_triage... PASSED\n");

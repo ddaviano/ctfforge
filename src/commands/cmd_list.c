@@ -200,7 +200,7 @@ int cmd_list(int argc, char *argv[]) {
         case 'c':
             if (!parse_category(optarg, &cat)) {
                 fprintf(stderr,
-                        "Error: invalid category '%s' (allowed: rev, pwn)\n",
+                        "Error: invalid category '%s' (allowed: rev, pwn, web, crypto, forensics, misc, osint)\n",
                         optarg);
                 return 1;
             }

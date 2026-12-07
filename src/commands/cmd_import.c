@@ -89,7 +89,7 @@ int cmd_import(int argc, char *argv[]) {
             break;
         case 'c':
             if (!parse_category(optarg, &category)) {
-                ui_err("kategori harus pwn/rev");
+                ui_err("kategori harus pwn/rev/web/crypto/forensics/misc/osint");
                 return 1;
             }
             break;

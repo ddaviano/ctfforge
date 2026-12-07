@@ -60,7 +60,7 @@ int cmd_edit(int argc, char *argv[]) {
             break;
         case 'c':
             if (!parse_category(optarg, &opt_cat)) {
-                ui_err("kategori harus pwn/rev");
+                ui_err("kategori harus pwn/rev/web/crypto/forensics/misc/osint");
                 return 1;
             }
             has_cat = 1;

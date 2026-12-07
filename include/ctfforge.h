@@ -4,7 +4,12 @@
 typedef enum {
   CATEGORY_UNKNOWN = 0,
   CATEGORY_PWN,
-  CATEGORY_REV
+  CATEGORY_REV,
+  CATEGORY_WEB,
+  CATEGORY_CRYPTO,
+  CATEGORY_FORENSICS,
+  CATEGORY_MISC,
+  CATEGORY_OSINT
 } ChallengeCategory;
 
 typedef enum {
@@ -26,6 +31,8 @@ typedef struct {
   char *elf_summary;
   char *flag;
   char *remote;
+  char *flag_hash;
+  unsigned int attempts;
 } Challenge;
 
 int ctfforge_cli(int argc, char *argv[]);

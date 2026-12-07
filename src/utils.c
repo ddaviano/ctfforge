@@ -11,6 +11,25 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#define CATEGORY_TABLE_LEN (sizeof(CATEGORY_TABLE) / sizeof(CATEGORY_TABLE[0]))
+
+typedef struct {
+    ChallengeCategory cat;
+    const char *canonical;
+    const char *alias;
+} CategoryMap;
+
+static const CategoryMap CATEGORY_TABLE[] = {
+    {CATEGORY_PWN,       "pwn",      "binary"},
+    {CATEGORY_REV,       "rev",      "reverse"},
+    {CATEGORY_WEB,       "web",      NULL},
+    {CATEGORY_CRYPTO,    "crypto",   "cryptography"},
+    {CATEGORY_FORENSICS, "forensics", "forensic"},
+    {CATEGORY_MISC,      "misc",     "miscellaneous"},
+    {CATEGORY_OSINT,     "osint",    NULL},
+};
+
+
 int is_valid_number(const char *str) {
     if (str == NULL || *str == '\0') {
         return 0;
@@ -72,7 +91,6 @@ char *join_keywords(char *keywords[], int count) {
     if (buffer == NULL) {
         return NULL;
     }
-
     char *p = buffer;
     for (int i = 0; i < count; i++) {
         if (i > 0) {
@@ -274,11 +292,26 @@ void fprint_challenge_json(FILE *stream, const Challenge *c) {
 }
 
 const char *category_to_str(ChallengeCategory cat) {
-    switch (cat) {
-    case CATEGORY_PWN: return "pwn";
-    case CATEGORY_REV: return "rev";
-    default: return "unknown";
+    for (size_t i = 0;i < CATEGORY_TABLE_LEN;i++) {
+        if (CATEGORY_TABLE[i].cat == cat) {
+            return CATEGORY_TABLE[i].canonical;
+        }
     }
+    return "Unknown";
+}
+
+int parse_category(const char *str, ChallengeCategory *out) {
+    if (!str || !out) {
+        return 0;
+    }
+
+    for (size_t i = 0;i < CATEGORY_TABLE_LEN;i++) {
+        if (strcmp(str, CATEGORY_TABLE[i].canonical) == 0 || (CATEGORY_TABLE[i].alias != NULL && strcmp(str, CATEGORY_TABLE[i].alias) == 0)) {
+            *out = CATEGORY_TABLE[i].cat;
+            return 1;
+        }
+    }
+    return 0;
 }
 
 const char *status_to_str(ChallengeStatus status) {
@@ -288,21 +321,6 @@ const char *status_to_str(ChallengeStatus status) {
     case STATUS_TODO:
     default: return "todo";
     }
-}
-
-int parse_category(const char *str, ChallengeCategory *out) {
-    if (!str || !out) {
-        return 0;
-    }
-    if (strcmp(str, "pwn") == 0) {
-        *out = CATEGORY_PWN;
-        return 1;
-    }
-    if (strcmp(str, "rev") == 0) {
-        *out = CATEGORY_REV;
-        return 1;
-    }
-    return 0;
 }
 
 int parse_status(const char *str, ChallengeStatus *out) {

@@ -29,6 +29,7 @@ static int populate_challenge(sqlite3_stmt *stmt, Challenge *c) {
     const char *elf = (const char *)sqlite3_column_text(stmt, 9);
     const char *flag = (const char *)sqlite3_column_text(stmt, 10);
     const char *remote = (const char *)sqlite3_column_text(stmt, 11);
+    const char *flag_hash = (const char *)sqlite3_column_text(stmt, 12);
 
     c->name = strdup(n ? n : "(null)");
     c->event = strdup(e ? e : "(null)");
@@ -38,9 +39,10 @@ static int populate_challenge(sqlite3_stmt *stmt, Challenge *c) {
     c->elf_summary = strdup(elf ? elf : "");
     c->flag = strdup(flag ? flag : "");
     c->remote = strdup(remote ? remote : "");
+    c->flag_hash = strdup(flag_hash ? flag_hash : "");
 
     if (!c->name || !c->event || !c->path || !c->notes || !c->binary_path ||
-        !c->elf_summary || !c->flag || !c->remote) {
+        !c->elf_summary || !c->flag || !c->remote || !c->flag_hash) {
         db_free_challenge(c);
         return 0;
     }
@@ -52,6 +54,7 @@ static int populate_challenge(sqlite3_stmt *stmt, Challenge *c) {
         raw_status = STATUS_TODO;
     }
     c->status = (ChallengeStatus)raw_status;
+    c->attempts = (unsigned int)sqlite3_column_int(stmt, 13);
     return 1;
 }
 
@@ -87,9 +90,11 @@ int db_init(const char *filename) {
             "binary_path TEXT NOT NULL DEFAULT '',"
             "elf_summary TEXT NOT NULL DEFAULT '',"
             "flag TEXT NOT NULL DEFAULT '',"
-            "remote TEXT NOT NULL DEFAULT ''"
+            "remote TEXT NOT NULL DEFAULT '',"
+            "flag_hash TEXT NOT NULL DEFAULT '',"
+            "attempts INTEGER NOT NULL DEFAULT 0"
             ");"
-            "PRAGMA user_version = 3;";
+            "PRAGMA user_version = 4;";
 
         if (!exec_migration(sql)) {
             sqlite3_close(db);
@@ -132,6 +137,23 @@ int db_init(const char *filename) {
             db = NULL;
             return 0;
         }
+        current_version = 3;
+    }
+
+    if (current_version == 3) {
+        const char *sql =
+            "BEGIN IMMEDIATE;"
+            "ALTER TABLE challenges ADD COLUMN flag_hash TEXT NOT NULL DEFAULT '';"
+            "ALTER TABLE challenges ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0;"
+            "PRAGMA user_version = 4;"
+            "COMMIT;";
+
+        if (!exec_migration(sql)) {
+            sqlite3_exec(db, "ROLLBACK;", 0, 0, NULL);
+            sqlite3_close(db);
+            db = NULL;
+            return 0;
+        }
     }
 
     return 1;
@@ -148,6 +170,7 @@ void db_free_challenge(Challenge *challenge) {
     if (!challenge) {
         return;
     }
+
     free(challenge->name);
     free(challenge->event);
     free(challenge->path);
@@ -156,6 +179,7 @@ void db_free_challenge(Challenge *challenge) {
     free(challenge->elf_summary);
     free(challenge->flag);
     free(challenge->remote);
+    free(challenge->flag_hash);
     memset(challenge, 0, sizeof(*challenge));
 }
 
@@ -170,7 +194,7 @@ void db_free_all(Challenge *challenges, int count) {
 
 #define SELECT_CHAL_COLS                                                       \
     "SELECT id, name, event, category, year, path, status, notes, "            \
-    "binary_path, elf_summary, flag, remote FROM challenges"
+    "binary_path, elf_summary, flag, remote, flag_hash, attempts FROM challenges"
 
 int db_get_all(Challenge **out_challenges) {
     if (out_challenges) {
@@ -269,8 +293,8 @@ int db_insert_ex(const Challenge *c) {
 
     const char *sql =
         "INSERT INTO challenges (name, event, category, year, path, status, "
-        "notes, binary_path, elf_summary, flag, remote) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);";
+        "notes, binary_path, elf_summary, flag, remote, flag_hash, attempts) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);";
 
     if (sqlite3_prepare_v2(db, sql, -1, &stmt, NULL) != SQLITE_OK)
         return -1;
@@ -288,6 +312,9 @@ int db_insert_ex(const Challenge *c) {
                       SQLITE_STATIC);
     sqlite3_bind_text(stmt, 10, c->flag ? c->flag : "", -1, SQLITE_STATIC);
     sqlite3_bind_text(stmt, 11, c->remote ? c->remote : "", -1, SQLITE_STATIC);
+    sqlite3_bind_text(stmt, 12, c->flag_hash ? c->flag_hash : "", -1,
+                      SQLITE_STATIC);
+    sqlite3_bind_int(stmt, 13, (int)c->attempts);
 
     int rc = sqlite3_step(stmt);
     sqlite3_finalize(stmt);
@@ -335,7 +362,7 @@ int db_update(const Challenge *c) {
     const char *sql =
         "UPDATE challenges SET name = ?, event = ?, category = ?, year = ?, "
         "path = ?, status = ?, notes = ?, binary_path = ?, elf_summary = ?, "
-        "flag = ?, remote = ? WHERE id = ?;";
+        "flag = ?, remote = ?, flag_hash = ?, attempts = ? WHERE id = ?;";
 
     if (sqlite3_prepare_v2(db, sql, -1, &stmt, NULL) != SQLITE_OK) {
         return -1;
@@ -354,7 +381,10 @@ int db_update(const Challenge *c) {
                       SQLITE_STATIC);
     sqlite3_bind_text(stmt, 10, c->flag ? c->flag : "", -1, SQLITE_STATIC);
     sqlite3_bind_text(stmt, 11, c->remote ? c->remote : "", -1, SQLITE_STATIC);
-    sqlite3_bind_int(stmt, 12, (int)c->id);
+    sqlite3_bind_text(stmt, 12, c->flag_hash ? c->flag_hash : "", -1,
+                      SQLITE_STATIC);
+    sqlite3_bind_int(stmt, 13, (int)c->attempts);
+    sqlite3_bind_int(stmt, 14, (int)c->id);
 
     int rc = sqlite3_step(stmt);
     sqlite3_finalize(stmt);

@@ -5,6 +5,7 @@
 #include "../../include/storage.h"
 #include "../../include/ui.h"
 #include "../../include/utils.h"
+#include "../../include/sha256.h"
 #include <ctype.h>
 #include <dirent.h>
 #include <getopt.h>
@@ -39,18 +40,34 @@ static ChallengeCategory infer_category_from_path(const char *dir_path,
     if (forced != CATEGORY_UNKNOWN) {
         return forced;
     }
-    char lower[512];
-    size_t i = 0;
-    for (; dir_path[i] != '\0' && i + 1 < sizeof(lower); i++) {
-        lower[i] = (char)tolower((unsigned char)dir_path[i]);
-    }
-    lower[i] = '\0';
 
-    if (strstr(lower, "/rev/") != NULL || strstr(lower, "/reverse/") != NULL ||
-        strstr(lower, "/reversing/") != NULL) {
-        return CATEGORY_REV;
+    char copy[512];
+    snprintf(copy, sizeof(copy), "%s", dir_path);
+
+    char *saveptr = NULL;
+    char *tok = strtok_r(copy, "/", &saveptr);
+    ChallengeCategory detected = CATEGORY_UNKNOWN;
+
+    while (tok != NULL) {
+        char lower[64];
+        size_t i = 0;
+        for (; tok[i] != '\0' && i + 1 < sizeof(lower); i++) {
+            lower[i] = (char)tolower((unsigned char)tok[i]);
+        }
+        lower[i] = '\0';
+
+        if (strcmp(lower, "reversing") == 0) {
+            detected = CATEGORY_REV;
+        } else {
+            ChallengeCategory parsed = CATEGORY_UNKNOWN;
+            if (parse_category(lower, &parsed)) {
+                detected = parsed;
+            }
+        }
+        tok = strtok_r(NULL, "/", &saveptr);
     }
-    return CATEGORY_PWN;
+
+    return detected;
 }
 
 static unsigned int infer_year_from_path(const char *dir_path,
@@ -141,12 +158,122 @@ static int detect_direct_elf_in_dir(const char *dir_path, char *out_bin,
     return 1;
 }
 
+static int has_ext_ci(const char *name, const char *ext) {
+    size_t nlen = strlen(name);
+    size_t elen = strlen(ext);
+    if (nlen <= elen) {
+        return 0;
+    }
+    const char *tail = name + (nlen - elen);
+    for (size_t i = 0; i < elen; i++) {
+        if (tolower((unsigned char)tail[i]) !=
+            tolower((unsigned char)ext[i])) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static ChallengeCategory detect_non_elf_category(const char *dir_path) {
+    DIR *dir = opendir(dir_path);
+    if (!dir) {
+        return CATEGORY_UNKNOWN;
+    }
+
+    ChallengeCategory guess = CATEGORY_UNKNOWN;
+    int has_any_file = 0;
+    struct dirent *entry;
+
+    while ((entry = readdir(dir)) != NULL) {
+        if (entry->d_name[0] == '.') {
+            continue;
+        }
+        char child[512];
+        int n = snprintf(child, sizeof(child), "%s/%s", dir_path, entry->d_name);
+        if (n < 0 || (size_t)n >= sizeof(child)) {
+            continue;
+        }
+
+        struct stat st;
+        if (lstat(child, &st) != 0 || !S_ISREG(st.st_mode)) {
+            continue;
+        }
+        has_any_file = 1;
+
+        const char *fn = entry->d_name;
+        if (has_ext_ci(fn, ".pcap") || has_ext_ci(fn, ".pcapng") ||
+            has_ext_ci(fn, ".evtx") || has_ext_ci(fn, ".mem") ||
+            has_ext_ci(fn, ".e01")  || has_ext_ci(fn, ".ad1")) {
+            guess = CATEGORY_FORENSICS;
+            break;
+        }
+        if (has_ext_ci(fn, ".sage") || has_ext_ci(fn, ".pem") ||
+            has_ext_ci(fn, ".pub")  || has_ext_ci(fn, ".asc") ||
+            has_ext_ci(fn, ".enc")) {
+            guess = CATEGORY_CRYPTO;
+        } else if (guess == CATEGORY_UNKNOWN &&
+                   (strcmp(fn, "Dockerfile") == 0 ||
+                    strcmp(fn, "docker-compose.yml") == 0 ||
+                    has_ext_ci(fn, ".php") || has_ext_ci(fn, ".html") ||
+                    has_ext_ci(fn, ".js")  || has_ext_ci(fn, ".go"))) {
+            guess = CATEGORY_WEB;
+        }
+    }
+    closedir(dir);
+
+    if (guess != CATEGORY_UNKNOWN) {
+        return guess;
+    }
+    return has_any_file ? CATEGORY_MISC : CATEGORY_UNKNOWN;
+}
+
+static void try_hash_local_flag(const char *dir_path,
+                                char out_hash[SHA256_HEX_LEN]) {
+    out_hash[0] = '\0';
+
+    char flag_path[640];
+    int n = snprintf(flag_path, sizeof(flag_path), "%s/flag.txt", dir_path);
+    if (n < 0 || (size_t)n >= sizeof(flag_path)) {
+        return;
+    }
+
+    struct stat st;
+    if (lstat(flag_path, &st) != 0 || !S_ISREG(st.st_mode)) {
+        return;
+    }
+
+    FILE *fp = fopen(flag_path, "r");
+    if (!fp) {
+        return;
+    }
+
+    char buf[512];
+    if (fgets(buf, sizeof(buf), fp) != NULL) {
+        size_t len = strlen(buf);
+        while (len > 0 && (buf[len - 1] == '\n' || buf[len - 1] == '\r' ||
+                           buf[len - 1] == ' ' || buf[len - 1] == '\t')) {
+            buf[--len] = '\0';
+        }
+        if (len > 0 && !has_control_chars(buf) &&
+            strcmp(buf, "CTF{dummy_flag_for_local_testing}") != 0) {
+            sha256_hex(buf, len, out_hash);
+        }
+    }
+    fclose(fp);
+}
+
 static void register_scanned_dir(const char *dir_path, ScanCtx *ctx) {
     char bin_path[512] = {0};
     char elf_summary[256] = {0};
-    if (!detect_direct_elf_in_dir(dir_path, bin_path, sizeof(bin_path),
-                                  elf_summary, sizeof(elf_summary))) {
-        return;
+    int has_elf = detect_direct_elf_in_dir(dir_path, bin_path, sizeof(bin_path),
+                                           elf_summary, sizeof(elf_summary));
+
+    ChallengeCategory file_guess = CATEGORY_UNKNOWN;
+    if (!has_elf) {
+        file_guess = detect_non_elf_category(dir_path);
+        if (file_guess == CATEGORY_UNKNOWN && ctx->forced_cat == CATEGORY_UNKNOWN) {
+            return;
+        }
     }
 
     char norm_path[512] = {0};
@@ -164,7 +291,12 @@ static void register_scanned_dir(const char *dir_path, ScanCtx *ctx) {
 
     ChallengeCategory cat =
         infer_category_from_path(norm_path, ctx->forced_cat);
+    if (cat == CATEGORY_UNKNOWN) {
+        cat = has_elf ? CATEGORY_PWN : file_guess;
+    }
     unsigned int year = infer_year_from_path(norm_path, ctx->forced_year);
+    char flag_hash_buf[SHA256_HEX_LEN];
+    try_hash_local_flag(norm_path, flag_hash_buf);
 
     Challenge c = {
         .name = name_buf,
@@ -178,6 +310,8 @@ static void register_scanned_dir(const char *dir_path, ScanCtx *ctx) {
         .elf_summary = elf_summary,
         .flag = "",
         .remote = "",
+        .flag_hash = flag_hash_buf,
+        .attempts = 0,
     };
 
     int ins = db_insert_ex(&c);

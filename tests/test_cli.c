@@ -71,7 +71,7 @@ int main(void) {
     assert(strstr(out, "Simple XOR") != NULL);
     assert(strstr(out, "Buffer Overflow") == NULL);
 
-    char *a6[] = {"ctfforge", "list", "-c", "web", NULL};
+    char *a6[] = {"ctfforge", "list", "-c", "blockchain", NULL};
     assert(cmd_list(4, a6) == 1);
 
     char *a7[] = {"ctfforge", "list", "-y", "1999", NULL};

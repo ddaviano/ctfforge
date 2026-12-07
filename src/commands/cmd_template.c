@@ -123,6 +123,115 @@ static void write_dummy_flag(const char *target_dir) {
     }
 }
 
+static void write_template_header(FILE *fp, const Challenge *chal) {
+    fputs("#!/usr/bin/env python3\n", fp);
+    fputs("# Challenge : ", fp);
+    fprint_safe(fp, chal->name);
+    fputs("\n# Event     : ", fp);
+    fprint_safe(fp, chal->event);
+    fprintf(fp, "\n# Category  : %s\n", category_to_str(chal->category));
+    if (chal->elf_summary && chal->elf_summary[0] != '\0') {
+        fputs("# ELF       : ", fp);
+        fprint_safe(fp, chal->elf_summary);
+        fputc('\n', fp);
+    }
+    fputc('\n', fp);
+}
+
+static void write_pwn_template(FILE *fp, const Challenge *chal,
+                               const char *bin_ref, const char *libc_ref,
+                               const char *arch, const char *endian,
+                               const char *rhost, int rport) {
+    write_template_header(fp, chal);
+
+    fputs("from pwn import *\n\n", fp);
+    fputs("context.arch = '", fp);
+    fputs(arch, fp);
+    fputs("'\ncontext.endian = '", fp);
+    fputs(endian, fp);
+    fputs("'\n\nBIN = '", fp);
+    write_py_escaped(fp, bin_ref);
+    fputs("'\nHOST = '", fp);
+    write_py_escaped(fp, rhost);
+    fprintf(fp, "'\nPORT = %d\n", rport);
+    fputs("elf = context.binary = ELF(BIN, checksec=False)\n", fp);
+    if (libc_ref) {
+        fputs("libc = ELF('", fp);
+        write_py_escaped(fp, libc_ref);
+        fputs("', checksec=False)\n", fp);
+    }
+    fputs("\ndef start():\n", fp);
+    fputs("    if args.REMOTE:\n", fp);
+    fputs("        return remote(HOST, PORT)\n", fp);
+    fputs("    if args.GDB:\n", fp);
+    fputs("        return gdb.debug(BIN, gdbscript='b main\\nc')\n", fp);
+    fputs("    return process(BIN)\n\n", fp);
+    fputs("def main():\n", fp);
+    fputs("    io = start()\n", fp);
+    fputs("    io.interactive()\n\n", fp);
+    fputs("if __name__ == '__main__':\n", fp);
+    fputs("    main()\n", fp);
+}
+
+static void write_crypto_template(FILE *fp, const Challenge *chal,
+                                  const char *rhost, int rport) {
+    write_template_header(fp, chal);
+    fputs("import math\n", fp);
+    fputs("from Crypto.Util.number import bytes_to_long, long_to_bytes\n\n", fp);
+    fputs("HOST = '", fp);
+    write_py_escaped(fp, rhost);
+    fprintf(fp, "'\nPORT = %d\n\n", rport);
+    fputs("def main():\n", fp);
+    if (chal->remote && chal->remote[0] != '\0') {
+        fputs("    from pwn import remote\n", fp);
+        fputs("    io = remote(HOST, PORT)\n", fp);
+        fputs("    print(io.recvline().decode(errors='replace').strip())\n", fp);
+        fputs("    io.close()\n", fp);
+    } else {
+        fputs("    # TODO: load ciphertext / public key from local challenge files\n", fp);
+        fputs("    pass\n", fp);
+    }
+    fputs("\nif __name__ == '__main__':\n", fp);
+    fputs("    main()\n", fp);
+}
+
+static void write_generic_template(FILE *fp, const Challenge *chal) {
+    write_template_header(fp, chal);
+    fputs("from pathlib import Path\n\n", fp);
+    fputs("WORKDIR = Path(__file__).resolve().parent\n\n", fp);
+    fputs("def main():\n", fp);
+    fputs("    files = [p.name for p in WORKDIR.iterdir() if p.name not in {'solve.py', 'notes.md'}]\n", fp);
+    fputs("    print('Artifacts:', files)\n\n", fp);
+    fputs("if __name__ == '__main__':\n", fp);
+    fputs("    main()\n", fp);
+}
+
+static void write_web_template(FILE *fp, const Challenge *chal) {
+    write_template_header(fp, chal);
+    const char *target_url = (chal->remote && chal->remote[0] != '\0')
+                                 ? chal->remote
+                                 : "http://127.0.0.1:8080";
+
+    fputs("import re\n", fp);
+    fputs("import requests\n\n", fp);
+    fputs("URL = '", fp);
+    write_py_escaped(fp, target_url);
+    fputs("'\n", fp);
+    fputs("FLAG_RE = re.compile(r'[A-Za-z0-9_]+\\{[^}]+\\}')\n\n", fp);
+    fputs("def extract_flag(text: str):\n", fp);
+    fputs("    m = FLAG_RE.search(text)\n", fp);
+    fputs("    return m.group(0) if m else None\n\n", fp);
+    fputs("def main():\n", fp);
+    fputs("    s = requests.Session()\n", fp);
+    fputs("    r = s.get(URL, timeout=10)\n", fp);
+    fputs("    print(f'[{r.status_code}] len={len(r.text)}')\n", fp);
+    fputs("    flag = extract_flag(r.text)\n", fp);
+    fputs("    if flag:\n", fp);
+    fputs("        print('[FLAG]', flag)\n\n", fp);
+    fputs("if __name__ == '__main__':\n", fp);
+    fputs("    main()\n", fp);
+}
+
 int cmd_template(int argc, char *argv[]) {
     int sub_argc = argc - 1;
     char **sub_argv = argv + 1;
@@ -251,42 +360,25 @@ int cmd_template(int argc, char *argv[]) {
         return 1;
     }
 
-    fputs("#!/usr/bin/env python3\n", fp);
-    fputs("from pwn import *\n\n", fp);
-    fputs("# Challenge : ", fp);
-    fprint_safe(fp, chal.name);
-    fputs("\n# Event     : ", fp);
-    fprint_safe(fp, chal.event);
-    if (chal.elf_summary && chal.elf_summary[0] != '\0') {
-        fputs("\n# ELF       : ", fp);
-        fprint_safe(fp, chal.elf_summary);
+    switch (chal.category) {
+    case CATEGORY_WEB:
+        write_web_template(fp, &chal);
+        break;
+    case CATEGORY_CRYPTO:
+        write_crypto_template(fp, &chal, rhost, rport);
+        break;
+    case CATEGORY_FORENSICS:
+    case CATEGORY_MISC:
+    case CATEGORY_OSINT:
+        write_generic_template(fp, &chal);
+        break;
+    case CATEGORY_PWN:
+    case CATEGORY_REV:
+    default:
+        write_pwn_template(fp, &chal, bin_ref, libc_ref, arch, endian, rhost,
+                           rport);
+        break;
     }
-    fputs("\n\ncontext.arch = '", fp);
-    fputs(arch, fp);
-    fputs("'\ncontext.endian = '", fp);
-    fputs(endian, fp);
-    fputs("'\n\nBIN = '", fp);
-    write_py_escaped(fp, bin_ref);
-    fputs("'\nHOST = '", fp);
-    write_py_escaped(fp, rhost);
-    fprintf(fp, "'\nPORT = %d\n", rport);
-    fputs("elf = context.binary = ELF(BIN, checksec=False)\n", fp);
-    if (libc_ref) {
-        fputs("libc = ELF('", fp);
-        write_py_escaped(fp, libc_ref);
-        fputs("', checksec=False)\n", fp);
-    }
-    fputs("\ndef start():\n", fp);
-    fputs("    if args.REMOTE:\n", fp);
-    fputs("        return remote(HOST, PORT)\n", fp);
-    fputs("    if args.GDB:\n", fp);
-    fputs("        return gdb.debug(BIN, gdbscript='b main\\nc')\n", fp);
-    fputs("    return process(BIN)\n\n", fp);
-    fputs("def main():\n", fp);
-    fputs("    io = start()\n", fp);
-    fputs("    io.interactive()\n\n", fp);
-    fputs("if __name__ == '__main__':\n", fp);
-    fputs("    main()\n", fp);
 
     int close_rc = fclose(fp);
     if (close_rc != 0) {
@@ -296,7 +388,9 @@ int cmd_template(int argc, char *argv[]) {
     }
 
     write_notes_md(notes_path, &chal, &info, has_elf, libc_ref, force);
-    write_dummy_flag(target_dir);
+    if (chal.category == CATEGORY_PWN || chal.category == CATEGORY_REV) {
+        write_dummy_flag(target_dir);
+    }
     if (has_elf && chal.binary_path && chal.binary_path[0] != '\0') {
         elf_ensure_executable(chal.binary_path);
     }

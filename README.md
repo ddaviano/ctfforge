@@ -45,12 +45,52 @@ After solving, run `ctfforge solve 1 -f 'CTF{...}'`.
 |---|---|
 | `add -n NAME -e EVENT -c pwn\|rev -y YEAR -p PATH [-r HOST:PORT]` | Register an existing file or folder |
 | `import URL [-n] [-e] [-c] [-y] [-r]` | Download, extract and register |
+# CTFForge
+
+A fast, local Capture The Flag (CTF) challenge manager and static ELF triage CLI written in C11.
+
+## Features
+
+- **Local SQLite tracking**: Store challenge metadata, status (`todo`, `wip`, `solved`), remote endpoints, notes, and flags in a single local database.
+- **Automated archive ingestion**: Download and safely extract `.zip`, `.tar`, `.tar.gz`, and `.tgz` archives via `libcurl` and `libarchive`.
+- **Static ELF triage (`libelf`)**: Automatically inspect architecture, endianness, PIE, NX, RELRO, stack canary, stripped status, interpreter, RUNPATH, risky imports, win symbols, and nearby `libc`/`ld`/`Dockerfile`.
+- **Zero-friction exploit workflow**: Auto-executable (`+x`) permissions on detected ELF binaries, Git LFS pointer detection, one-command `solve.py`/`notes.md`/dummy `flag.txt` scaffolding, and integrated local/remote/GDB runner.
+
+## Dependencies
+
+- GCC or Clang (C11)
+- `libsqlite3`
+- `libcurl`
+- `libarchive`
+- `libelf` (`elfutils-libelf-devel` on Fedora/RHEL, `libelf-dev` on Debian/Ubuntu)
+
+## Build & Installation
+
+```bash
+make                        # builds build/ctfforge
+make install                # installs to ~/.local/bin/ctfforge
+make uninstall              # removes ~/.local/bin/ctfforge
+```
+
+Ensure `~/.local/bin` is in your `PATH`.
+
+## Usage
+
+```bash
+ctfforge <command> [options]
+```
+
+| Command | Description |
+| :--- | :--- |
+| `add -n NAME -e EVENT -c pwn\|rev -y YEAR -p PATH [-r REMOTE]` | Add a local challenge and auto-triage ELF |
+| `import URL [-n NAME] [-e EVENT] [-c pwn\|rev] [-y YEAR] [-r REMOTE]` | Download, extract, and triage challenge |
 | `list [-c] [-y] [-s todo\|wip\|solved] [-e EVENT] [-x ELF] [--json] [KEYWORD...]` | List and filter |
 | `show ID [--json]` | Show details |
 | `edit ID [-n] [-e] [-c] [-y] [-p] [-s] [-f FLAG] [-r] [--notes TEXT]` | Change metadata |
 | `solve ID [-f FLAG] [--wip\|--undo]` | Update status |
 | `inspect ID\|PATH` | Static ELF triage |
-| `template ID [--force]` | Create `solve.py` and `notes.md` |
+| `template ID [--force]` | Create `solve.py`, `notes.md`, and dummy `flag.txt` |
+| `run ID [--remote] [--gdb]` | Run `solve.py` inside the challenge directory |
 | `path ID [--bin]` | Print the challenge or binary path |
 | `stats [--json]` | Solve statistics |
 | `delete ID [--purge]` | Remove the entry, and optionally its files |
@@ -59,9 +99,23 @@ After solving, run `ctfforge solve 1 -f 'CTF{...}'`.
 
 Without flags, `import` uses the file name, event `Imported Challenge`, category `pwn` and year `2025`.
 
+### Examples
+
+```bash
+ctfforge import https://example.com/chall.zip -e picoCTF -y 2026 -r "nc pwn.ctf.org 1337"
+ctfforge list -c pwn -s todo -x 'No PIE'
+ctfforge inspect 1
+ctfforge template 1
+ctfforge run 1
+ctfforge run 1 --gdb
+ctfforge run 1 --remote
+ctfforge solve 1 -f 'CTF{pwned_123}'
+ctfforge stats
+```
+
 ## ELF triage
 
-`inspect` reports architecture, PIE, NX, RELRO, stack canary, stripped state, interpreter, RUNPATH, risky imports, "win" symbols, and nearby libc, loader and `Dockerfile`. `add` and `import` run triage automatically when they find an ELF.
+`inspect` reports architecture, PIE, NX, RELRO, stack canary, stripped state, interpreter, RUNPATH, risky imports, "win" symbols, and nearby libc, loader and `Dockerfile`. `add` and `import` run triage automatically when they find an ELF, ensure executable permissions (`+x`), and warn if a file is an unfetched Git LFS pointer.
 
 ## Data and files
 
@@ -76,7 +130,7 @@ Without flags, `import` uses the file name, event `Imported Challenge`, category
 - Terminal control characters are filtered from displayed text.
 - `delete --purge` only removes paths under `./challenges/` that contain no symlinks or `.` / `..` components.
 
-These checks do not make challenge binaries safe to run. `solve.py` executes the binary locally, so use a VM or container for untrusted challenges.
+These checks do not make challenge binaries safe to run. `solve.py` and `ctfforge run` execute binaries locally, so use a VM or container for untrusted challenges.
 
 ## Development
 

@@ -35,6 +35,13 @@ int download_file(const char *url, const char *output_path) {
     curl_easy_setopt(curl, CURLOPT_TIMEOUT, 30L);
     curl_easy_setopt(curl, CURLOPT_MAXFILESIZE, 100L * 1024 * 1024);
 
+    if (curl_easy_setopt(curl, CURLOPT_PROTOCOLS_STR, "http,https") != CURLE_OK || curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS_STR, "http,https") != CURLE_OK) {
+        fclose(fp);
+        curl_easy_cleanup(curl);
+        remove(output_path);
+        return 0;
+    } 
+
     res = curl_easy_perform(curl);
     curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &http_code);
     

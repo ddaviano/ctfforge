@@ -114,3 +114,22 @@ size_t calculate_buffer_size(char *keywords[], int count) {
     total += 1;
     return total;
 }
+
+int resolve_db_path(char *out, size_t size) {
+    const char *xdg = getenv("XDG_DATA_HOME");
+    const char *home = getenv("HOME");
+    int n;
+
+    if (xdg != NULL && xdg[0] == '/') {
+        n = snprintf(out, size, "%s/ctfforge/ctfforge.db", xdg);
+    } else if (home != NULL && home[0] == '/') {
+        n = snprintf(out, size, "%s/.local/share/ctfforge/ctfforge.db", home);
+    } else {
+        return 0;
+    }
+
+    if (n < 0 || (size_t)n >= size) {
+        return 0;
+    }
+    return 1;
+}

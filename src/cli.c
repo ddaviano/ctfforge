@@ -46,8 +46,14 @@ int ctfforge_cli(int argc, char *argv[]) {
         return 0;
     }
 
-    if (!db_init("ctfforge.db")) {
-        fprintf(stderr, "Error: Gagal membuka atau membuat database.\n");
+    char db_path[1024];
+    if (!resolve_db_path(db_path, sizeof(db_path))) {
+       fprintf(stderr, "Error: lokasi database tidak ditemukan\n");
+        return 1;
+    }
+
+    if (!db_init(db_path)) {
+        fprintf(stderr, "Error: Gagal membuka atau membuat database");
         return 1;
     }
 

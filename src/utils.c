@@ -1,8 +1,12 @@
 #include "../include/utils.h"
+#include <asm-generic/errno-base.h>
 #include <ctype.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <errno.h>
+#include <sys/stat.h>
 
 int is_valid_number(const char *str) {
     if (str == NULL || *str == '\0') {
@@ -129,6 +133,38 @@ int resolve_db_path(char *out, size_t size) {
     }
 
     if (n < 0 || (size_t)n >= size) {
+        return 0;
+    }
+    return 1;
+}
+
+int ensure_parent_dir(const char *path) {
+    char tmp[1024];
+    size_t len = strlen(path);
+    if (len == 0 || len >= sizeof(tmp)) {
+        return 0;
+    }
+
+    memcpy(tmp, path, len + 1);
+
+    char *last = strrchr(tmp, '/');
+    if (last == NULL || last == tmp) {
+        return 1;
+    }
+
+    *last = '\0';
+
+    for (char *p = tmp + 1;*p != '\0';p++) {
+        if (*p == '/') {
+            *p = '\0';
+            if (mkdir(tmp, 0700) != 0 && errno != EEXIST) {
+                return 0;
+            }
+            *p = '/';
+        }
+    }
+
+    if (mkdir(tmp, 0700) != 0 && errno != EEXIST) {
         return 0;
     }
     return 1;

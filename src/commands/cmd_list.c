@@ -1,16 +1,11 @@
 #include "../../include/cmd_list.h"
 #include "../../include/storage.h"
+#include "../../include/ui.h"
 #include "../../include/utils.h"
 #include <getopt.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-
-#define COLOR_PWN "\033[31m"
-#define COLOR_REV "\033[33m"
-#define COLOR_GREEN "\033[32m"
-#define COLOR_CYAN "\033[36m"
-#define COLOR_RESET "\033[0m"
 
 static size_t safe_display_len(const char *str) {
     if (!str) {
@@ -51,13 +46,13 @@ static int matches_filters(const Challenge *c, int has_cat,
     return 1;
 }
 
-static void print_status_badge(ChallengeStatus st) {
+static void print_plain_status(ChallengeStatus st) {
     switch (st) {
     case STATUS_SOLVED:
-        printf("[" COLOR_GREEN "solved" COLOR_RESET "]");
+        printf("[solved]");
         break;
     case STATUS_IN_PROGRESS:
-        printf("[" COLOR_CYAN "wip" COLOR_RESET "]   ");
+        printf("[wip]   ");
         break;
     case STATUS_TODO:
     default:
@@ -73,14 +68,18 @@ static int print_challenges(int has_cat, ChallengeCategory cat, int year,
     Challenge *challenges = NULL;
     int count = db_get_all(&challenges);
     if (count < 0) {
-        fprintf(stderr, "Error: Gagal membaca database.\n");
+        ui_err("Gagal membaca database.");
         return 1;
     }
 
+    int color = ui_use_color();
     int found = 0;
     int shown = 0, solved_cnt = 0, wip_cnt = 0, todo_cnt = 0;
+
     if (json_mode) {
         putchar('[');
+    } else if (color && count > 0) {
+        ui_header("ctfforge", "challenges");
     }
 
     for (int i = 0; i < count; i++) {
@@ -107,32 +106,46 @@ static int print_challenges(int has_cat, ChallengeCategory cat, int year,
         } else {
             todo_cnt++;
         }
-        printf("[%u] ", challenges[i].id);
-        print_status_badge(challenges[i].status);
-        putchar(' ');
-        print_safe(challenges[i].name);
 
-        size_t name_len = safe_display_len(challenges[i].name);
-        size_t padding = (name_len < 20) ? (20 - name_len) : 1;
-        for (size_t p = 0; p < padding; p++)
+        if (color) {
+            printf("  \033[38;2;247;168;184m#%-3u\033[0m ", challenges[i].id);
+            ui_status_pill(challenges[i].status);
+            printf("  ");
+            print_safe(challenges[i].name);
+
+            size_t name_len = safe_display_len(challenges[i].name);
+            size_t padding = (name_len < 22) ? (22 - name_len) : 1;
+            for (size_t p = 0; p < padding; p++) {
+                putchar(' ');
+            }
             putchar(' ');
+            ui_category_text(challenges[i].category);
+            printf("   ");
+            print_safe(challenges[i].event);
 
-        printf(" (");
-        switch (challenges[i].category) {
-        case CATEGORY_PWN:
-            printf(COLOR_PWN "pwn" COLOR_RESET);
-            break;
-        case CATEGORY_REV:
-            printf(COLOR_REV "rev" COLOR_RESET);
-            break;
-        default:
-            printf("Unknown");
-            break;
+            size_t ev_len = safe_display_len(challenges[i].event);
+            size_t ev_pad = (ev_len < 16) ? (16 - ev_len) : 1;
+            for (size_t p = 0; p < ev_pad; p++) {
+                putchar(' ');
+            }
+            printf(" \033[2m%u\033[0m\n", challenges[i].year);
+        } else {
+            printf("[%u] ", challenges[i].id);
+            print_plain_status(challenges[i].status);
+            putchar(' ');
+            print_safe(challenges[i].name);
+
+            size_t name_len = safe_display_len(challenges[i].name);
+            size_t padding = (name_len < 20) ? (20 - name_len) : 1;
+            for (size_t p = 0; p < padding; p++) {
+                putchar(' ');
+            }
+
+            printf(" (%s, %u) @ ", category_to_str(challenges[i].category),
+                   challenges[i].year);
+            print_safe(challenges[i].event);
+            putchar('\n');
         }
-
-        printf(", %u) @ ", challenges[i].year);
-        print_safe(challenges[i].event);
-        putchar('\n');
     }
 
     if (json_mode) {
@@ -140,8 +153,15 @@ static int print_challenges(int has_cat, ChallengeCategory cat, int year,
     } else if (!found) {
         puts("Tidak ada tantangan yang cocok");
     } else {
-        printf("Total: %d (solved: %d, wip: %d, todo: %d)\n", shown, solved_cnt,
-               wip_cnt, todo_cnt);
+        if (color) {
+            printf("\n  ");
+            ui_progress_bar(solved_cnt, shown, 16);
+            printf("  \033[2m%d total · %d solved · %d wip · %d todo\033[0m\n\n",
+                   shown, solved_cnt, wip_cnt, todo_cnt);
+        } else {
+            printf("Total: %d (solved: %d, wip: %d, todo: %d)\n", shown,
+                   solved_cnt, wip_cnt, todo_cnt);
+        }
     }
 
     db_free_all(challenges, count);

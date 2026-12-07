@@ -1,9 +1,10 @@
 #include "../../include/cmd_solve.h"
 #include "../../include/storage.h"
+#include "../../include/ui.h"
 #include "../../include/utils.h"
 #include <getopt.h>
 #include <stdio.h>
-#include <stdlib.h>
+#include <string.h>
 
 int cmd_solve(int argc, char *argv[]) {
     int sub_argc = argc - 1;
@@ -25,8 +26,7 @@ int cmd_solve(int argc, char *argv[]) {
         switch (opt) {
         case 'f':
             if (has_control_chars(optarg)) {
-                fprintf(stderr,
-                        "Error: Flag tidak boleh mengandung karakter kontrol.\n");
+                ui_err("Flag tidak boleh mengandung karakter kontrol.");
                 return 1;
             }
             new_flag = optarg;
@@ -57,7 +57,7 @@ int cmd_solve(int argc, char *argv[]) {
     Challenge chal;
     int rc = db_get_by_id(id, &chal);
     if (rc < 0) {
-        fprintf(stderr, "Error: Gagal membaca database.\n");
+        ui_err("Gagal membaca database.");
         return 1;
     }
     if (rc == 0) {
@@ -79,17 +79,18 @@ int cmd_solve(int argc, char *argv[]) {
 
     if (upd != 1) {
         db_free_challenge(&chal);
-        fprintf(stderr, "Error: Gagal memperbarui status challenge.\n");
+        ui_err("Gagal memperbarui status challenge.");
         return 1;
     }
 
-    printf("[OK] Challenge '");
-    print_safe(chal.name);
-    printf("' ditandai %s", status_to_str(target_status));
     if (new_flag && new_flag[0] != '\0') {
-        printf(" (flag tersimpan)");
+        ui_ok("Challenge '%s' ditandai %s (flag tersimpan).", chal.name,
+              status_to_str(target_status));
+    } else {
+        ui_ok("Challenge '%s' ditandai %s.", chal.name,
+              status_to_str(target_status));
     }
-    puts(".");
+
     db_free_challenge(&chal);
     return 0;
 }

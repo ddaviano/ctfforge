@@ -3,6 +3,7 @@
 #include "../../include/ctfforge.h"
 #include "../../include/elf_triage.h"
 #include "../../include/storage.h"
+#include "../../include/ui.h"
 #include "../../include/utils.h"
 #include <ctype.h>
 #include <dirent.h>
@@ -182,11 +183,19 @@ static void register_scanned_dir(const char *dir_path, ScanCtx *ctx) {
     int ins = db_insert_ex(&c);
     if (ins == 1) {
         elf_ensure_executable(bin_path);
-        printf("[+] Added: ");
-        print_safe(name_buf);
-        printf(" (%s, %u) -> ", category_to_str(cat), year);
-        print_safe(norm_path);
-        putchar('\n');
+        if (ui_use_color()) {
+            printf("  \033[38;2;247;168;184m+\033[0m ");
+            print_safe(name_buf);
+            printf("  \033[2m(%s, %u) · ", category_to_str(cat), year);
+            print_safe(norm_path);
+            puts("\033[0m");
+        } else {
+            printf("[+] Added: ");
+            print_safe(name_buf);
+            printf(" (%s, %u) -> ", category_to_str(cat), year);
+            print_safe(norm_path);
+            putchar('\n');
+        }
         ctx->added++;
     } else if (ins == 0) {
         ctx->skipped++;
@@ -251,20 +260,20 @@ int cmd_scan(int argc, char *argv[]) {
         switch (opt) {
         case 'e':
             if (optarg[0] == '\0' || has_control_chars(optarg)) {
-                fprintf(stderr, "Error: Event tidak valid.\n");
+                ui_err("Event tidak valid.");
                 return 1;
             }
             event = optarg;
             break;
         case 'c':
             if (!parse_category(optarg, &forced_cat)) {
-                fprintf(stderr, "Error: kategori harus pwn/rev\n");
+                ui_err("kategori harus pwn/rev");
                 return 1;
             }
             break;
         case 'y':
             if (!parse_year_str(optarg, &forced_year)) {
-                fprintf(stderr, "Error: tahun harus angka antara 2000-2100\n");
+                ui_err("tahun harus angka antara 2000-2100");
                 return 1;
             }
             break;
@@ -286,13 +295,13 @@ int cmd_scan(int argc, char *argv[]) {
     const char *root_dir = sub_argv[optind];
     if (root_dir[0] == '\0' || has_control_chars(root_dir) ||
         strstr(root_dir, "..") != NULL) {
-        fprintf(stderr, "Error: Path direktori tidak valid.\n");
+        ui_err("Path direktori tidak valid.");
         return 1;
     }
 
     char norm_root[512] = {0};
     if (!normalize_path(root_dir, norm_root, sizeof(norm_root))) {
-        fprintf(stderr, "Error: Path terlalu panjang.\n");
+        ui_err("Path terlalu panjang.");
         return 1;
     }
 
@@ -315,8 +324,7 @@ int cmd_scan(int argc, char *argv[]) {
 
     scan_recursive(norm_root, 0, &ctx);
 
-    printf("[OK] Scan selesai: %d ditambahkan, %d dilewati (sudah ada), %d "
-           "gagal.\n",
-           ctx.added, ctx.skipped, ctx.failed);
+    ui_ok("Scan selesai: %d ditambahkan, %d dilewati (sudah ada), %d gagal.",
+          ctx.added, ctx.skipped, ctx.failed);
     return ctx.failed > 0 ? 1 : 0;
 }

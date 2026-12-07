@@ -1,6 +1,7 @@
 #include "../../include/cmd_stats.h"
 #include "../../include/storage.h"
 #include "../../include/utils.h"
+#include "../../include/ui.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -59,6 +60,32 @@ int cmd_stats(int argc, char *argv[]) {
                "\"rev\":{\"total\":%d,\"solved\":%d}}\n",
                count, solved, wip, todo, with_flag, pwn_total, pwn_solved,
                rev_total, rev_solved);
+
+    } else if (ui_use_color()) {
+        char meta[64];
+        snprintf(meta, sizeof(meta), "%d/%d solved (%d flags)", solved, count,
+                 with_flag);
+        ui_header("ctfforge stats", meta);
+
+        printf("  ");
+        ui_progress_bar(solved, count, 28);
+        int pct = (count > 0) ? ((solved * 100) / count) : 0;
+        printf("  \033[1m%d%%\033[0m\n\n", pct);
+
+        char s_buf[32], w_buf[32], t_buf[32], p_buf[32], r_buf[32];
+        snprintf(s_buf, sizeof(s_buf), "%d", solved);
+        snprintf(w_buf, sizeof(w_buf), "%d", wip);
+        snprintf(t_buf, sizeof(t_buf), "%d", todo);
+        snprintf(p_buf, sizeof(p_buf), "%d / %d", pwn_solved, pwn_total);
+        snprintf(r_buf, sizeof(r_buf), "%d / %d", rev_solved, rev_total);
+
+        ui_kv("Solved", s_buf, 1);
+        ui_kv("WIP", w_buf, 2);
+        ui_kv("Todo", t_buf, 5);
+        ui_section("By Category");
+        ui_kv("pwn", p_buf, 4);
+        ui_kv("rev", r_buf, 0);
+        putchar('\n');
     } else {
         puts("CTFForge Progress");
         puts("-----------------");

@@ -2,6 +2,7 @@
 #include "../../include/cmd_template.h"
 #include "../../include/elf_triage.h"
 #include "../../include/storage.h"
+#include "../../include/ui.h"
 #include "../../include/utils.h"
 #include <getopt.h>
 #include <stdio.h>
@@ -118,9 +119,7 @@ static void write_dummy_flag(const char *target_dir) {
 
     fputs("CTF{dummy_flag_for_local_testing}\n", fp);
     if (fclose(fp) == 0) {
-        printf("[OK] Dummy flag dibuat di: ");
-        print_safe(flag_path);
-        putchar('\n');
+        ui_ok("Dummy flag dibuat di: %s", flag_path);
     }
 }
 
@@ -154,7 +153,7 @@ int cmd_template(int argc, char *argv[]) {
     Challenge chal;
     int rc = db_get_by_id(id, &chal);
     if (rc < 0) {
-        fprintf(stderr, "Error: Gagal membaca database.\n");
+        ui_err("Gagal membaca database.");
         return 1;
     }
     if (rc == 0) {
@@ -164,9 +163,7 @@ int cmd_template(int argc, char *argv[]) {
 
     struct stat st;
     if (lstat(chal.path, &st) != 0) {
-        fprintf(stderr, "Error: Path challenge tidak ditemukan di disk: ");
-        fprint_safe(stderr, chal.path);
-        fputc('\n', stderr);
+        ui_err("Path challenge tidak ditemukan di disk: %s", chal.path);
         db_free_challenge(&chal);
         return 1;
     }
@@ -179,7 +176,7 @@ int cmd_template(int argc, char *argv[]) {
         if (slash && slash != chal.path) {
             size_t dlen = (size_t)(slash - chal.path);
             if (dlen >= sizeof(target_dir)) {
-                fprintf(stderr, "Error: Path direktori terlalu panjang.\n");
+                ui_err("Path direktori terlalu panjang.");
                 db_free_challenge(&chal);
                 return 1;
             }
@@ -189,7 +186,7 @@ int cmd_template(int argc, char *argv[]) {
             snprintf(target_dir, sizeof(target_dir), ".");
         }
     } else {
-        fprintf(stderr, "Error: Path challenge bukan file/direktori valid.\n");
+        ui_err("Path challenge bukan file/direktori valid.");
         db_free_challenge(&chal);
         return 1;
     }
@@ -200,7 +197,7 @@ int cmd_template(int argc, char *argv[]) {
     int nn = snprintf(notes_path, sizeof(notes_path), "%s/notes.md", target_dir);
     if (sn < 0 || (size_t)sn >= sizeof(solve_path) || nn < 0 ||
         (size_t)nn >= sizeof(notes_path)) {
-        fprintf(stderr, "Error: Path output terlalu panjang.\n");
+        ui_err("Path output terlalu panjang.");
         db_free_challenge(&chal);
         return 1;
     }
@@ -208,9 +205,7 @@ int cmd_template(int argc, char *argv[]) {
     struct stat out_st;
     if (lstat(solve_path, &out_st) == 0) {
         if (!force || S_ISLNK(out_st.st_mode)) {
-            fprintf(stderr,
-                    "Error: solve.py sudah ada (gunakan --force untuk "
-                    "menimpa file regular).\n");
+            ui_err("solve.py sudah ada (gunakan --force untuk menimpa file regular).");
             db_free_challenge(&chal);
             return 1;
         }
@@ -295,7 +290,7 @@ int cmd_template(int argc, char *argv[]) {
 
     int close_rc = fclose(fp);
     if (close_rc != 0) {
-        fprintf(stderr, "Error: Gagal menulis solve.py dengan sempurna.\n");
+        ui_err("Gagal menulis solve.py dengan sempurna.");
         db_free_challenge(&chal);
         return 1;
     }
@@ -308,8 +303,6 @@ int cmd_template(int argc, char *argv[]) {
 
     db_free_challenge(&chal);
 
-    printf("[OK] Template dibuat di: ");
-    print_safe(solve_path);
-    putchar('\n');
+    ui_ok("Template dibuat di: %s", solve_path);
     return 0;
 }

@@ -16,51 +16,59 @@
 #include "../include/cmd_scan.h"
 #include "../include/storage.h"
 #include "../include/utils.h"
+#include "../include/ui.h"
 #include <stdio.h>
 #include <string.h>
 
 void print_help(void) {
-    puts("CTFForge - Local CTF Challenge Manager");
-    puts("");
-    puts("Usage:");
-    puts("  ctfforge <command> [options]");
-    puts("");
-    puts("Commands:");
-    puts("  list                       List challenges");
-    puts("  show <id> [--json]         Show challenge detail");
-    puts("  add [options]              Add a new challenge manually");
-    puts("  import <url> [options]     Import challenge from URL");
-    puts("  edit <id> [options]        Edit challenge metadata/status/notes");
-    puts("  run <id> [--remote] [--gdb] Execute solve.py in challenge dir");
-    puts("  solve <id> [options]       Update status (-f flag, --wip, --undo)");
-    puts("  delete <id> [--purge]      Remove challenge from DB (and disk)");
-    puts("  path <id> [--bin]          Print challenge or binary path");
-    puts("  note <id> [text...]        Append note or open notes.md in $EDITOR");
-    puts("  patch <id>                 Patch binary interpreter & RPATH via patchelf");
-    puts("  scan <dir> [options]       Bulk scan and import local ELF challenges");
-    puts("  inspect <id|path>          Inspect ELF protections (checksec)");
-    puts("  template <id> [--force]    Generate solve.py & notes.md");
-    puts("  stats [--json]             Show local CTF solve statistics");
-    puts("  --help, -h                 Show this help");
-    puts("  --version, -v              Show version");
-    puts("");
-    puts("List options:");
-    puts("  -c, --category <pwn|rev>   Filter by category");
-    puts("  -y, --year <YYYY>          Filter by year (2000-2100)");
-    puts("  -s, --status <todo|wip|solved>  Filter by status");
-    puts("  -e, --event <keyword>      Filter by event");
-    puts("  -x, --elf <keyword>        Filter by ELF summary (e.g. 'No PIE')");
-    puts("  --json                     Output JSON array");
-    puts("  <keyword...>               Search by name");
-    puts("");
-    puts("Examples:");
-    puts("  ctfforge list -c pwn -s todo -x 'No PIE'");
-    puts("  ctfforge import https://example.com/chall.zip -e picoCTF -y 2026");
-    puts("  ctfforge inspect 1");
-    puts("  ctfforge solve 1 -f 'CTF{pwned}'");
-    puts("  ctfforge stats");
+    int color = ui_use_color();
+    if (color) {
+        printf("\n  \033[1m\033[38;2;247;168;184mctfforge\033[0m  \033[2mLocal CTF Challenge Manager & ELF Triage\033[0m\n\n");
+        printf("  \033[1mUsage\033[0m\n");
+        printf("    ctfforge <command> [options]\n\n");
+        printf("  \033[1mIngest & Manage\033[0m\n");
+        printf("    add       Add a local challenge manually\n");
+        printf("    import    Download and extract challenge archive from URL\n");
+        printf("    scan      Recursively scan and bulk-import local ELF folders\n");
+        printf("    list      List and filter challenges (-c, -y, -s, -e, -x, --json)\n");
+        printf("    show      Show challenge details (--json)\n");
+        printf("    edit      Update challenge metadata, status, or notes\n");
+        printf("    delete    Remove challenge from DB (--purge to delete files)\n\n");
+        printf("  \033[1mTriage & Exploit\033[0m\n");
+        printf("    inspect   Inspect ELF protections, symbols, and companions\n");
+        printf("    patch     Copy binary to <bin>_patched and apply local ld/RPATH\n");
+        printf("    template  Generate solve.py, notes.md, and dummy flag.txt\n");
+        printf("    run       Execute solve.py inside challenge dir (--remote, --gdb)\n");
+        printf("    note      Append timestamped note or open notes.md in $EDITOR\n");
+        printf("    solve     Mark challenge solved (-f flag, --wip, --undo)\n");
+        printf("    path      Print challenge or binary path (--bin)\n");
+        printf("    stats     Show solve progress statistics (--json)\n\n");
+    } else {
+        puts("CTFForge - Local CTF Challenge Manager");
+        puts("");
+        puts("Usage:");
+        puts("  ctfforge <command> [options]");
+        puts("");
+        puts("Commands:");
+        puts("  list                       List challenges");
+        puts("  show <id> [--json]         Show challenge detail");
+        puts("  add [options]              Add a new challenge manually");
+        puts("  import <url> [options]     Import challenge from URL");
+        puts("  scan <dir> [options]       Bulk scan and import local ELF challenges");
+        puts("  edit <id> [options]        Edit challenge metadata/status/notes");
+        puts("  note <id> [text...]        Append note or open notes.md in $EDITOR");
+        puts("  patch <id>                 Patch binary interpreter & RPATH via patchelf");
+        puts("  inspect <id|path>          Inspect ELF protections (checksec)");
+        puts("  template <id> [--force]    Generate solve.py & notes.md");
+        puts("  run <id> [--remote] [--gdb] Execute solve.py in challenge dir");
+        puts("  solve <id> [options]       Update status (-f flag, --wip, --undo)");
+        puts("  path <id> [--bin]          Print challenge or binary path");
+        puts("  stats [--json]             Show local CTF solve statistics");
+        puts("  delete <id> [--purge]      Remove challenge from DB (and disk)");
+        puts("  --help, -h                 Show this help");
+        puts("  --version, -v              Show version");
+    }
 }
-
 int ctfforge_cli(int argc, char *argv[]) {
     if (argc < 2) {
         print_help();
@@ -69,7 +77,7 @@ int ctfforge_cli(int argc, char *argv[]) {
         print_help();
         return 0;
     } else if (strcmp(argv[1], "--version") == 0 || strcmp(argv[1], "-v") == 0) {
-        puts("CTFForge v0.9.0");
+        puts("CTFForge v0.10.0");
         return 0;
     }
 

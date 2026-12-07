@@ -1,6 +1,7 @@
 #include "../../include/cmd_edit.h"
 #include "../../include/elf_triage.h"
 #include "../../include/storage.h"
+#include "../../include/ui.h"
 #include "../../include/utils.h"
 #include <getopt.h>
 #include <stdio.h>
@@ -43,7 +44,7 @@ int cmd_edit(int argc, char *argv[]) {
         switch (opt) {
         case 'n':
             if (optarg[0] == '\0' || has_control_chars(optarg)) {
-                fprintf(stderr, "Error: Nama tidak valid.\n");
+                ui_err("Nama tidak valid.");
                 return 1;
             }
             opt_name = optarg;
@@ -51,7 +52,7 @@ int cmd_edit(int argc, char *argv[]) {
             break;
         case 'e':
             if (optarg[0] == '\0' || has_control_chars(optarg)) {
-                fprintf(stderr, "Error: Event tidak valid.\n");
+                ui_err("Event tidak valid.");
                 return 1;
             }
             opt_event = optarg;
@@ -59,7 +60,7 @@ int cmd_edit(int argc, char *argv[]) {
             break;
         case 'c':
             if (!parse_category(optarg, &opt_cat)) {
-                fprintf(stderr, "Error: kategori harus pwn/rev\n");
+                ui_err("kategori harus pwn/rev");
                 return 1;
             }
             has_cat = 1;
@@ -67,7 +68,7 @@ int cmd_edit(int argc, char *argv[]) {
             break;
         case 'y':
             if (!parse_year_str(optarg, &opt_year)) {
-                fprintf(stderr, "Error: tahun harus angka antara 2000-2100\n");
+                ui_err("tahun harus angka antara 2000-2100");
                 return 1;
             }
             has_year = 1;
@@ -76,7 +77,7 @@ int cmd_edit(int argc, char *argv[]) {
         case 'p':
             if (optarg[0] == '\0' || has_control_chars(optarg) ||
                 strstr(optarg, "..") != NULL) {
-                fprintf(stderr, "Error: Path tidak valid.\n");
+                ui_err("Path tidak valid.");
                 return 1;
             }
             opt_path = optarg;
@@ -84,7 +85,7 @@ int cmd_edit(int argc, char *argv[]) {
             break;
         case 's':
             if (!parse_status(optarg, &opt_status)) {
-                fprintf(stderr, "Error: status harus todo/wip/solved\n");
+                ui_err("status harus todo/wip/solved");
                 return 1;
             }
             has_status = 1;
@@ -92,8 +93,7 @@ int cmd_edit(int argc, char *argv[]) {
             break;
         case 'f':
             if (has_control_chars(optarg)) {
-                fprintf(stderr,
-                        "Error: Flag tidak boleh mengandung karakter kontrol.\n");
+                ui_err("Flag tidak boleh mengandung karakter kontrol.");
                 return 1;
             }
             opt_flag = optarg;
@@ -101,8 +101,7 @@ int cmd_edit(int argc, char *argv[]) {
             break;
         case 'r':
             if (has_control_chars(optarg)) {
-                fprintf(stderr,
-                        "Error: Remote tidak boleh mengandung karakter kontrol.\n");
+                ui_err("Remote tidak boleh mengandung karakter kontrol.");
                 return 1;
             }
             opt_remote = optarg;
@@ -110,9 +109,7 @@ int cmd_edit(int argc, char *argv[]) {
             break;
         case 1000:
             if (has_control_chars(optarg)) {
-                fprintf(
-                    stderr,
-                    "Error: Notes tidak boleh mengandung karakter kontrol.\n");
+                ui_err("Notes tidak boleh mengandung karakter kontrol.");
                 return 1;
             }
             opt_notes = optarg;
@@ -120,7 +117,7 @@ int cmd_edit(int argc, char *argv[]) {
             break;
         case '?':
         default:
-            fprintf(stderr, "Error: Opsi tidak dikenali\n");
+            ui_err("Opsi tidak dikenali");
             return 1;
         }
     }
@@ -138,7 +135,7 @@ int cmd_edit(int argc, char *argv[]) {
     Challenge chal;
     int rc = db_get_by_id(id, &chal);
     if (rc < 0) {
-        fprintf(stderr, "Error: Gagal membaca database.\n");
+        ui_err("Gagal membaca database.");
         return 1;
     }
     if (rc == 0) {
@@ -162,7 +159,7 @@ int cmd_edit(int argc, char *argv[]) {
     if (opt_path) {
         if (!normalize_path(opt_path, norm_path, sizeof(norm_path))) {
             db_free_challenge(&chal);
-            fprintf(stderr, "Error: Path terlalu panjang.\n");
+            ui_err("Path terlalu panjang.");
             return 1;
         }
         updated.path = norm_path;
@@ -180,13 +177,13 @@ int cmd_edit(int argc, char *argv[]) {
     db_free_challenge(&chal);
 
     if (upd == 1) {
-        printf("[OK] Challenge #%u berhasil diperbarui.\n", id);
+        ui_ok("Challenge #%u berhasil diperbarui.", id);
         return 0;
     } else if (upd == -2) {
-        fprintf(stderr, "Error: Path sudah dipakai oleh challenge lain.\n");
+        ui_err("Path sudah dipakai oleh challenge lain.");
         return 1;
     } else {
-        fprintf(stderr, "Error: Gagal memperbarui challenge.\n");
+        ui_err("Gagal memperbarui challenge.");
         return 1;
     }
 }

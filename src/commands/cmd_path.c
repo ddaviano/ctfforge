@@ -1,5 +1,6 @@
 #include "../../include/cmd_path.h"
 #include "../../include/storage.h"
+#include "../../include/ui.h"
 #include "../../include/utils.h"
 #include <getopt.h>
 #include <stdio.h>
@@ -35,7 +36,7 @@ int cmd_path(int argc, char *argv[]) {
     Challenge chal;
     int rc = db_get_by_id(id, &chal);
     if (rc < 0) {
-        fprintf(stderr, "Error: Gagal membaca database.\n");
+        ui_err("Gagal membaca database.");
         return 1;
     }
     if (rc == 0) {
@@ -45,8 +46,7 @@ int cmd_path(int argc, char *argv[]) {
 
     const char *out = want_bin ? chal.binary_path : chal.path;
     if (!out || out[0] == '\0') {
-        fprintf(stderr, "Error: Binary ELF belum terdeteksi untuk ID %u.\n",
-                id);
+        ui_err("Binary ELF belum terdeteksi untuk ID %u.", id);
         db_free_challenge(&chal);
         return 1;
     }

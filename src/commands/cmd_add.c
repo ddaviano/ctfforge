@@ -2,6 +2,7 @@
 #include "../../include/ctfforge.h"
 #include "../../include/elf_triage.h"
 #include "../../include/storage.h"
+#include "../../include/ui.h"
 #include "../../include/utils.h"
 #include <getopt.h>
 #include <stdio.h>
@@ -37,46 +38,42 @@ int cmd_add(int argc, char *argv[]) {
         case 'r': remote = optarg; break;
         case 'c':
             if (!parse_category(optarg, &category)) {
-                fprintf(stderr, "Error: kategori harus pwn/rev\n");
+                ui_err("kategori harus pwn/rev");
                 return 1;
             }
             break;
         case 'y':
             if (!parse_year_str(optarg, &year)) {
-                fprintf(stderr, "Error: tahun harus angka antara 2000-2100\n");
+                ui_err("tahun harus angka antara 2000-2100");
                 return 1;
             }
             break;
         case '?':
-            fprintf(stderr, "Error: Opsi tidak dikenali\n");
+            ui_err("Opsi tidak dikenali");
             return 1;
         }
     }
 
     if (!name || name[0] == '\0' || !event || event[0] == '\0' || !path ||
         path[0] == '\0' || category == CATEGORY_UNKNOWN || year == 0) {
-        fprintf(stderr,
-                "Error: Field --name, --event, --category, --year, --path "
-                "wajib diisi dan tidak boleh kosong.\n");
+        ui_err("Field --name, --event, --category, --year, --path wajib diisi dan tidak boleh kosong.");
         return 1;
     }
 
     if (has_control_chars(name) || has_control_chars(event) ||
         has_control_chars(path) || has_control_chars(remote)) {
-        fprintf(stderr,
-                "Error: Input tidak boleh mengandung karakter kontrol.\n");
+        ui_err("Input tidak boleh mengandung karakter kontrol.");
         return 1;
     }
 
     if (strstr(path, "..") != NULL) {
-        fprintf(stderr,
-                "Error: Path tidak boleh mengandung '..' (Path Traversal)\n");
+        ui_err("Path tidak boleh mengandung '..' (Path Traversal)");
         return 1;
     }
 
     char norm_path[512] = {0};
     if (!normalize_path(path, norm_path, sizeof(norm_path))) {
-        fprintf(stderr, "Error: Path terlalu panjang.\n");
+        ui_err("Path terlalu panjang.");
         return 1;
     }
 
@@ -101,18 +98,13 @@ int cmd_add(int argc, char *argv[]) {
     int result = db_insert_ex(&c);
 
     if (result == 1) {
-        printf("[OK] Challenge '");
-        print_safe(name);
-        printf("' berhasil ditambahkan!\n");
+        ui_ok("Challenge '%s' berhasil ditambahkan!", name);
         return 0;
     } else if (result == 0) {
-        fprintf(stderr,
-                "[!] Gagal: Challenge dengan path tersebut sudah ada di "
-                "database.\n");
+        ui_err("Challenge dengan path tersebut sudah ada di database.");
         return 1;
     } else {
-        fprintf(stderr,
-                "[x] Gagal menambahkan challenge ke database (SQL Error).\n");
+        ui_err("Gagal menambahkan challenge ke database (SQL Error).");
         return 1;
     }
 }

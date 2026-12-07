@@ -1,13 +1,10 @@
 #include "../../include/cmd_show.h"
 #include "../../include/storage.h"
+#include "../../include/ui.h"
 #include "../../include/utils.h"
 #include <getopt.h>
 #include <stdio.h>
 #include <string.h>
-
-#define COLOR_PWN "\033[31m"
-#define COLOR_REV "\033[33m"
-#define COLOR_RESET "\033[0m"
 
 int cmd_show(int argc, char *argv[]) {
     int sub_argc = argc - 1;
@@ -39,7 +36,7 @@ int cmd_show(int argc, char *argv[]) {
     Challenge chal;
     int rc = db_get_by_id(target_id, &chal);
     if (rc < 0) {
-        fprintf(stderr, "Error: Gagal membaca database.\n");
+        ui_err("Gagal membaca database.");
         return 1;
     }
     if (rc == 0) {
@@ -54,53 +51,58 @@ int cmd_show(int argc, char *argv[]) {
         return 0;
     }
 
-    printf("ID       : %u\n", chal.id);
-    printf("Name     : ");
-    print_safe(chal.name);
-    putchar('\n');
+    int color = ui_use_color();
+    int st_tone = (chal.status == STATUS_SOLVED)        ? 1
+                  : (chal.status == STATUS_IN_PROGRESS) ? 2
+                                                        : 5;
 
-    printf("Event    : ");
-    print_safe(chal.event);
-    putchar('\n');
-
-    printf("Category : ");
-    switch (chal.category) {
-    case CATEGORY_PWN: printf(COLOR_PWN "pwn" COLOR_RESET "\n"); break;
-    case CATEGORY_REV: printf(COLOR_REV "rev" COLOR_RESET "\n"); break;
-    default: printf("Unknown\n"); break;
+    char title_buf[256];
+    snprintf(title_buf, sizeof(title_buf), "#%u · %s", chal.id, chal.name);
+    if (color) {
+        ui_header(title_buf, status_to_str(chal.status));
     }
 
-    printf("Year     : %u\n", chal.year);
+    char id_buf[16];
+    snprintf(id_buf, sizeof(id_buf), "%u", chal.id);
+    char year_buf[16];
+    snprintf(year_buf, sizeof(year_buf), "%u", chal.year);
 
-    printf("Path     : ");
-    print_safe(chal.path);
-    putchar('\n');
+    ui_kv("ID", id_buf, 0);
+    ui_kv("Name", chal.name, 0);
+    ui_kv("Event", chal.event, 0);
+    ui_kv("Category", category_to_str(chal.category),
+          chal.category == CATEGORY_PWN ? 4 : 0);
+    ui_kv("Year", year_buf, 0);
+    ui_kv("Path", chal.path, 0);
+    ui_kv("Status", status_to_str(chal.status), st_tone);
 
-    printf("Status   : %s\n", status_to_str(chal.status));
+    if ((chal.remote && chal.remote[0] != '\0') ||
+        (chal.flag && chal.flag[0] != '\0') ||
+        (chal.notes && chal.notes[0] != '\0') ||
+        (chal.binary_path && chal.binary_path[0] != '\0') ||
+        (chal.elf_summary && chal.elf_summary[0] != '\0')) {
+        if (color) {
+            ui_section("Workspace");
+        }
+    }
 
     if (chal.remote && chal.remote[0] != '\0') {
-        printf("Remote   : ");
-        print_safe(chal.remote);
-        putchar('\n');
+        ui_kv("Remote", chal.remote, 0);
     }
     if (chal.flag && chal.flag[0] != '\0') {
-        printf("Flag     : ");
-        print_safe(chal.flag);
-        putchar('\n');
+        ui_kv("Flag", chal.flag, 1);
     }
     if (chal.notes && chal.notes[0] != '\0') {
-        printf("Notes    : ");
-        print_safe(chal.notes);
-        putchar('\n');
+        ui_kv("Notes", chal.notes, 0);
     }
     if (chal.binary_path && chal.binary_path[0] != '\0') {
-        printf("Binary   : ");
-        print_safe(chal.binary_path);
-        putchar('\n');
+        ui_kv("Binary", chal.binary_path, 0);
     }
     if (chal.elf_summary && chal.elf_summary[0] != '\0') {
-        printf("ELF      : ");
-        print_safe(chal.elf_summary);
+        ui_kv("ELF", chal.elf_summary, 4);
+    }
+
+    if (color) {
         putchar('\n');
     }
 

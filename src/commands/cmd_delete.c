@@ -1,6 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include "../../include/cmd_delete.h"
 #include "../../include/storage.h"
+#include "../../include/ui.h"
 #include "../../include/utils.h"
 #include <errno.h>
 #include <getopt.h>
@@ -8,7 +9,6 @@
 #include <string.h>
 #include <sys/stat.h>
 
-/* Tiap komponen setelah "challenges/" harus nama biasa dan bukan symlink. */
 static int has_safe_components(const char *path) {
     char prefix[1024];
     size_t len = strlen(path);
@@ -91,7 +91,7 @@ int cmd_delete(int argc, char *argv[]) {
     Challenge chal;
     int rc = db_get_by_id(id, &chal);
     if (rc < 0) {
-        fprintf(stderr, "Error: Gagal membaca database.\n");
+        ui_err("Gagal membaca database.");
         return 1;
     }
     if (rc == 0) {
@@ -100,9 +100,7 @@ int cmd_delete(int argc, char *argv[]) {
     }
 
     if (purge && !is_safe_purge_path(chal.path)) {
-        fprintf(stderr,
-                "Error: --purge ditolak karena path berada di luar "
-                "challenges/ atau tidak aman.\n");
+        ui_err("--purge ditolak karena path berada di luar challenges/ atau tidak aman.");
         db_free_challenge(&chal);
         return 1;
     }
@@ -110,23 +108,20 @@ int cmd_delete(int argc, char *argv[]) {
     int del = db_delete(id);
     if (del != 1) {
         db_free_challenge(&chal);
-        fprintf(stderr, "Error: Gagal menghapus challenge dari database.\n");
+        ui_err("Gagal menghapus challenge dari database.");
         return 1;
     }
 
     if (purge) {
         if (remove_dir_recursive(chal.path) != 0) {
-            fprintf(stderr,
-                    "Warning: Data DB dihapus, tetapi gagal menghapus file di "
-                    "disk.\n");
+            ui_warn("Data DB dihapus, tetapi gagal menghapus file di disk.");
             db_free_challenge(&chal);
             return 1;
         }
     }
 
-    printf("[OK] Challenge #%u '", id);
-    print_safe(chal.name);
-    printf("' dihapus%s.\n", purge ? " (termasuk file lokal)" : "");
+    ui_ok("Challenge #%u '%s' dihapus%s.", id, chal.name,
+          purge ? " (termasuk file lokal)" : "");
     db_free_challenge(&chal);
     return 0;
 }

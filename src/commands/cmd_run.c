@@ -1,6 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include "../../include/cmd_run.h"
 #include "../../include/storage.h"
+#include "../../include/ui.h"
 #include "../../include/utils.h"
 #include <getopt.h>
 #include <stdio.h>
@@ -38,8 +39,7 @@ int cmd_run(int argc, char *argv[]) {
     }
 
     if (is_remote && is_gdb) {
-        fprintf(stderr,
-                "Error: --remote dan --gdb tidak bisa digunakan bersamaan.\n");
+        ui_err("--remote dan --gdb tidak bisa digunakan bersamaan.");
         return 1;
     }
 
@@ -54,7 +54,7 @@ int cmd_run(int argc, char *argv[]) {
     Challenge chal;
     int rc = db_get_by_id(id, &chal);
     if (rc < 0) {
-        fprintf(stderr, "Error: Gagal membaca database.\n");
+        ui_err("Gagal membaca database.");
         return 1;
     }
     if (rc == 0) {
@@ -79,7 +79,7 @@ int cmd_run(int argc, char *argv[]) {
         if (slash && slash != chal.path) {
             size_t dlen = (size_t)(slash - chal.path);
             if (dlen >= sizeof(target_dir)) {
-                fprintf(stderr, "Error: Path direktori terlalu panjang.\n");
+                ui_err("Path direktori terlalu panjang.");
                 db_free_challenge(&chal);
                 return 1;
             }
@@ -89,7 +89,7 @@ int cmd_run(int argc, char *argv[]) {
             snprintf(target_dir, sizeof(target_dir), ".");
         }
     } else {
-        fprintf(stderr, "Error: Path challenge tidak valid.\n");
+        ui_err("Path challenge tidak valid.");
         db_free_challenge(&chal);
         return 1;
     }
@@ -98,16 +98,14 @@ int cmd_run(int argc, char *argv[]) {
     int sn = snprintf(solve_path, sizeof(solve_path), "%s/solve.py", target_dir);
     if (sn < 0 || (size_t)sn >= sizeof(solve_path) ||
         access(solve_path, F_OK) != 0) {
-        fprintf(stderr,
-                "Error: solve.py tidak ditemukan di %s (jalankan 'ctfforge "
-                "template %u' terlebih dahulu).\n",
-                target_dir, id);
+        ui_err("solve.py tidak ditemukan di %s (jalankan 'ctfforge template %u' terlebih dahulu).",
+               target_dir, id);
         db_free_challenge(&chal);
         return 1;
     }
 
-    printf("[*] Menjalankan solve.py (%s) untuk '%s'...\n",
-           is_remote ? "REMOTE" : (is_gdb ? "GDB" : "LOCAL"), chal.name);
+    ui_info("Menjalankan solve.py (%s) untuk '%s'...",
+            is_remote ? "REMOTE" : (is_gdb ? "GDB" : "LOCAL"), chal.name);
     fflush(stdout);
 
     db_free_challenge(&chal);

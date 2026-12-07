@@ -1,6 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include "../../include/cmd_note.h"
 #include "../../include/storage.h"
+#include "../../include/ui.h"
 #include "../../include/utils.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -79,14 +80,14 @@ static int open_notes_in_editor(const Challenge *chal) {
     char notes_path[640];
     int nn = snprintf(notes_path, sizeof(notes_path), "%s/notes.md", target_dir);
     if (nn < 0 || (size_t)nn >= sizeof(notes_path)) {
-        fprintf(stderr, "Error: Path notes.md terlalu panjang.\n");
+        ui_err("Path notes.md terlalu panjang.");
         return 1;
     }
 
     struct stat st;
     if (lstat(notes_path, &st) == 0) {
         if (S_ISLNK(st.st_mode)) {
-            fprintf(stderr, "Error: Menolak membuka symlink notes.md.\n");
+            ui_err("Menolak membuka symlink notes.md.");
             return 1;
         }
     } else {
@@ -109,7 +110,7 @@ static int open_notes_in_editor(const Challenge *chal) {
         editor = "vi";
     }
     if (has_control_chars(editor)) {
-        fprintf(stderr, "Error: Variabel EDITOR tidak valid.\n");
+        ui_err("Variabel EDITOR tidak valid.");
         return 1;
     }
 
@@ -149,7 +150,7 @@ int cmd_note(int argc, char *argv[]) {
     Challenge chal;
     int rc = db_get_by_id(id, &chal);
     if (rc < 0) {
-        fprintf(stderr, "Error: Gagal membaca database.\n");
+        ui_err("Gagal membaca database.");
         return 1;
     }
     if (rc == 0) {
@@ -166,15 +167,14 @@ int cmd_note(int argc, char *argv[]) {
     char *new_entry = join_keywords(argv + 3, argc - 3);
     if (!new_entry) {
         db_free_challenge(&chal);
-        fprintf(stderr, "Error: Gagal mengalokasikan memori catatan.\n");
+        ui_err("Gagal mengalokasikan memori catatan.");
         return 1;
     }
 
     if (new_entry[0] == '\0' || has_control_chars(new_entry)) {
         free(new_entry);
         db_free_challenge(&chal);
-        fprintf(stderr,
-                "Error: Catatan tidak valid atau mengandung karakter kontrol.\n");
+        ui_err("Catatan tidak valid atau mengandung karakter kontrol.");
         return 1;
     }
 
@@ -187,7 +187,7 @@ int cmd_note(int argc, char *argv[]) {
     if (!combined) {
         free(new_entry);
         db_free_challenge(&chal);
-        fprintf(stderr, "Error: Gagal mengalokasikan memori.\n");
+        ui_err("Gagal mengalokasikan memori.");
         return 1;
     }
 
@@ -211,9 +211,9 @@ int cmd_note(int argc, char *argv[]) {
     db_free_challenge(&chal);
 
     if (upd == 1) {
-        printf("[OK] Catatan ditambahkan ke challenge #%u.\n", id);
+        ui_ok("Catatan ditambahkan ke challenge #%u.", id);
         return 0;
     }
-    fprintf(stderr, "Error: Gagal menyimpan catatan.\n");
+    ui_err("Gagal menyimpan catatan.");
     return 1;
 }

@@ -2,6 +2,7 @@
 #include "../../include/cmd_inspect.h"
 #include "../../include/elf_triage.h"
 #include "../../include/storage.h"
+#include "../../include/ui.h"
 #include "../../include/utils.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -13,48 +14,65 @@ static void print_elf_report(const char *target, const ElfTriage *info,
     const char *relro_str = (info->relro == 2)   ? "Full RELRO"
                             : (info->relro == 1) ? "Partial RELRO"
                                                  : "No RELRO";
+    int relro_tone = (info->relro == 2) ? 1 : (info->relro == 1) ? 2 : 3;
 
-    printf("Binary   : ");
-    print_safe(target);
-    putchar('\n');
-    printf("Arch     : %s (%s, %s)\n", info->arch, info->endian, info->type);
-    printf("PIE      : %s\n", info->pie ? "Enabled" : "Disabled");
-    printf("NX       : %s\n", info->nx ? "Enabled" : "Disabled");
-    printf("RELRO    : %s\n", relro_str);
-    printf("Canary   : %s\n", info->canary ? "Found" : "Not found");
-    printf("Stripped : %s\n", info->stripped ? "Yes" : "No");
+    char arch_buf[64];
+    snprintf(arch_buf, sizeof(arch_buf), "%s (%s, %s)", info->arch,
+             info->endian, info->type);
+
+    int color = ui_use_color();
+    if (color) {
+        ui_header("ELF Triage", info->arch);
+    }
+
+    ui_kv("Binary", target, 0);
+    ui_kv("Arch", arch_buf, 0);
+
+    if (color) {
+        ui_section("Protections");
+    }
+    ui_kv_pair("PIE", info->pie ? "Enabled" : "Disabled",
+               info->pie ? 1 : 3, "NX",
+               info->nx ? "Enabled" : "Disabled", info->nx ? 1 : 3);
+    ui_kv_pair("RELRO", relro_str, relro_tone, "Canary",
+               info->canary ? "Found" : "Not found",
+               info->canary ? 1 : 3);
+    ui_kv("Stripped", info->stripped ? "Yes" : "No",
+          info->stripped ? 2 : 1);
+
+    if (info->interp[0] != '\0' || info->rpath[0] != '\0' ||
+        info->sinks[0] != '\0' || info->win_syms[0] != '\0' ||
+        (libc_path && libc_path[0] != '\0') ||
+        (ld_path && ld_path[0] != '\0') || has_dockerfile) {
+        if (color) {
+            ui_section("Symbols & Companions");
+        }
+    }
+
     if (info->interp[0] != '\0') {
-        printf("Interp   : ");
-        print_safe(info->interp);
-        putchar('\n');
+        ui_kv("Interp", info->interp, 0);
     }
     if (info->rpath[0] != '\0') {
-        printf("RUNPATH  : ");
-        print_safe(info->rpath);
-        putchar('\n');
+        ui_kv("RUNPATH", info->rpath, 0);
     }
     if (info->sinks[0] != '\0') {
-        printf("Imports  : ");
-        print_safe(info->sinks);
-        putchar('\n');
+        ui_kv("Imports", info->sinks, 2);
     }
     if (info->win_syms[0] != '\0') {
-        printf("Win Syms : ");
-        print_safe(info->win_syms);
-        putchar('\n');
+        ui_kv("Win Syms", info->win_syms, 4);
     }
     if (libc_path && libc_path[0] != '\0') {
-        printf("Libc     : ");
-        print_safe(libc_path);
-        putchar('\n');
+        ui_kv("Libc", libc_path, 4);
     }
     if (ld_path && ld_path[0] != '\0') {
-        printf("Linker   : ");
-        print_safe(ld_path);
-        putchar('\n');
+        ui_kv("Linker", ld_path, 4);
     }
     if (has_dockerfile) {
-        puts("Docker   : Dockerfile detected");
+        ui_kv("Docker", "Dockerfile detected", 5);
+    }
+
+    if (color) {
+        putchar('\n');
     }
 }
 
@@ -74,7 +92,7 @@ int cmd_inspect(int argc, char *argv[]) {
     if (parse_positive_id(arg, &id)) {
         int rc = db_get_by_id(id, &chal);
         if (rc < 0) {
-            fprintf(stderr, "Error: Gagal membaca database.\n");
+            ui_err("Gagal membaca database.");
             return 1;
         }
         if (rc == 0) {
@@ -112,7 +130,7 @@ int cmd_inspect(int argc, char *argv[]) {
 
     ElfTriage info;
     if (!elf_analyze_file(bin_path, &info)) {
-        fprintf(stderr, "Error: Gagal menganalisis ELF.\n");
+        ui_err("Gagal menganalisis ELF.");
         if (from_db) {
             db_free_challenge(&chal);
         }

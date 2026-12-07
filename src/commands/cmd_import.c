@@ -3,6 +3,7 @@
 #include "../../include/elf_triage.h"
 #include "../../include/ingest.h"
 #include "../../include/storage.h"
+#include "../../include/ui.h"
 #include "../../include/utils.h"
 #include <ctype.h>
 #include <errno.h>
@@ -74,41 +75,40 @@ int cmd_import(int argc, char *argv[]) {
         switch (opt) {
         case 'n':
             if (optarg[0] == '\0' || has_control_chars(optarg)) {
-                fprintf(stderr, "Error: Nama tidak valid.\n");
+                ui_err("Nama tidak valid.");
                 return 1;
             }
             custom_name = optarg;
             break;
         case 'e':
             if (optarg[0] == '\0' || has_control_chars(optarg)) {
-                fprintf(stderr, "Error: Event tidak valid.\n");
+                ui_err("Event tidak valid.");
                 return 1;
             }
             event = optarg;
             break;
         case 'c':
             if (!parse_category(optarg, &category)) {
-                fprintf(stderr, "Error: kategori harus pwn/rev\n");
+                ui_err("kategori harus pwn/rev");
                 return 1;
             }
             break;
         case 'y':
             if (!parse_year_str(optarg, &year)) {
-                fprintf(stderr, "Error: tahun harus angka antara 2000-2100\n");
+                ui_err("tahun harus angka antara 2000-2100");
                 return 1;
             }
             break;
         case 'r':
             if (has_control_chars(optarg)) {
-                fprintf(stderr,
-                        "Error: Remote tidak boleh mengandung karakter kontrol.\n");
+                ui_err("Remote tidak boleh mengandung karakter kontrol.");
                 return 1;
             }
             remote = optarg;
             break;
         case '?':
         default:
-            fprintf(stderr, "Error: Opsi import tidak dikenali\n");
+            ui_err("Opsi import tidak dikenali");
             return 1;
         }
     }
@@ -128,8 +128,7 @@ int cmd_import(int argc, char *argv[]) {
     get_filename_from_url(url, filename, sizeof(filename));
 
     if (!sanitize_filename(filename, sizeof(filename))) {
-        fprintf(stderr,
-                "Error: Nama file dari URL tidak valid (Path Traversal).\n");
+        ui_err("Nama file dari URL tidak valid (Path Traversal).");
         return 1;
     }
 
@@ -140,23 +139,20 @@ int cmd_import(int argc, char *argv[]) {
         }
         struct stat dir_st;
         if (lstat("challenges", &dir_st) != 0 || !S_ISDIR(dir_st.st_mode)) {
-            fprintf(stderr,
-                    "Error: 'challenges' bukan direktori yang valid.\n");
+            ui_err("'challenges' bukan direktori yang valid.");
             return 1;
         }
     }
 
     int fp_len = snprintf(filepath, sizeof(filepath), "challenges/%s", filename);
     if (fp_len < 0 || (size_t)fp_len >= sizeof(filepath)) {
-        fprintf(stderr, "Error: Path file tujuan terlalu panjang.\n");
+        ui_err("Path file tujuan terlalu panjang.");
         return 1;
     }
 
     struct stat existing_st;
     if (lstat(filepath, &existing_st) == 0) {
-        fprintf(stderr, "Error: File tujuan sudah ada: ");
-        fprint_safe(stderr, filepath);
-        fputc('\n', stderr);
+        ui_err("File tujuan sudah ada: %s", filepath);
         return 1;
     }
 
@@ -186,51 +182,40 @@ int cmd_import(int argc, char *argv[]) {
         int ed_len = snprintf(extract_dir, sizeof(extract_dir), "challenges/%.*s",
                               (int)(len - (size_t)ext_len), filename);
         if (ed_len < 0 || (size_t)ed_len >= sizeof(extract_dir)) {
-            fprintf(stderr, "Error: Path ekstrak tujuan terlalu panjang.\n");
+            ui_err("Path ekstrak tujuan terlalu panjang.");
             return 1;
         }
         if (lstat(extract_dir, &existing_st) == 0) {
-            fprintf(stderr, "Error: Folder ekstrak tujuan sudah ada: ");
-            fprint_safe(stderr, extract_dir);
-            fputc('\n', stderr);
+            ui_err("Folder ekstrak tujuan sudah ada: %s", extract_dir);
             return 1;
         }
     }
 
-    printf("Mengunduh dari ");
-    print_safe(url);
-    printf("...\n");
+    ui_info("Mengunduh dari %s...", url);
 
     if (!download_file(url, filepath)) {
-        fprintf(stderr, "[x] Gagal mengunduh file dari URL\n");
+        ui_err("Gagal mengunduh file dari URL");
         return 1;
     }
 
-    printf("[DONE] File disimpan di: ");
-    print_safe(filepath);
-    printf("\n");
+    ui_ok("File disimpan di: %s", filepath);
 
     if (is_archive) {
         if (mkdir(extract_dir, 0750) != 0) {
-            perror("[FAIL] Gagal membuat folder ekstrak");
+            perror("Error: Gagal membuat folder ekstrak");
             remove(filepath);
             return 1;
         }
 
-        printf("[INFO] Mengekstrak ");
-        print_safe(filename);
-        printf(" ke ");
-        print_safe(extract_dir);
-        printf("...\n");
+        ui_info("Mengekstrak %s ke %s...", filename, extract_dir);
 
         if (extract_archive(filepath, extract_dir)) {
-            printf("[DONE] Ekstrak berhasil!\n");
+            ui_ok("Ekstrak berhasil!");
             remove(filepath);
             snprintf(filepath, sizeof(filepath), "%s", extract_dir);
             filename[len - (size_t)ext_len] = '\0';
         } else {
-            fprintf(stderr,
-                    "[FAIL] Gagal Mengekstrak archive. File dibersihkan.\n");
+            ui_err("Gagal mengekstrak archive. File dibersihkan.");
             remove(filepath);
             remove_dir_recursive(extract_dir);
             return 1;
@@ -259,7 +244,7 @@ int cmd_import(int argc, char *argv[]) {
     int result = db_insert_ex(&c);
 
     if (result == 1) {
-        printf("[DONE] Challenge berhasil ditambahkan ke database\n");
+        ui_ok("Challenge berhasil ditambahkan ke database");
         return 0;
     }
 
@@ -270,14 +255,10 @@ int cmd_import(int argc, char *argv[]) {
     }
 
     if (result == 0) {
-        fprintf(
-            stderr,
-            "[WARN] Challenge dengan path tersebut sudah ada di database.\n");
+        ui_warn("Challenge dengan path tersebut sudah ada di database.");
         return 1;
     } else {
-        fprintf(
-            stderr,
-            "[FAIL] Terjadi kesalahan SQL saat menyimpan ke database.\n");
+        ui_err("Terjadi kesalahan SQL saat menyimpan ke database.");
         return 1;
     }
 }

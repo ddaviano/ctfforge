@@ -2,6 +2,7 @@
 #include "../../include/cmd_patch.h"
 #include "../../include/elf_triage.h"
 #include "../../include/storage.h"
+#include "../../include/ui.h"
 #include "../../include/utils.h"
 #include <errno.h>
 #include <fcntl.h>
@@ -94,9 +95,7 @@ static int run_patchelf(const char *ld_path, const char *rpath_dir,
     if (pid == 0) {
         execvp("patchelf", args);
         if (errno == ENOENT) {
-            fprintf(stderr,
-                    "Error: 'patchelf' tidak ditemukan di PATH (install "
-                    "patchelf terlebih dahulu).\n");
+            ui_err("'patchelf' tidak ditemukan di PATH (install patchelf terlebih dahulu).");
         } else {
             perror("Error: gagal menjalankan patchelf");
         }
@@ -127,7 +126,7 @@ int cmd_patch(int argc, char *argv[]) {
     Challenge chal;
     int rc = db_get_by_id(id, &chal);
     if (rc < 0) {
-        fprintf(stderr, "Error: Gagal membaca database.\n");
+        ui_err("Gagal membaca database.");
         return 1;
     }
     if (rc == 0) {
@@ -136,10 +135,7 @@ int cmd_patch(int argc, char *argv[]) {
     }
 
     if (!chal.binary_path || chal.binary_path[0] == '\0') {
-        fprintf(stderr,
-                "Error: Challenge #%u tidak memiliki binary ELF untuk "
-                "di-patch.\n",
-                id);
+        ui_err("Challenge #%u tidak memiliki binary ELF untuk di-patch.", id);
         db_free_challenge(&chal);
         return 1;
     }
@@ -150,9 +146,7 @@ int cmd_patch(int argc, char *argv[]) {
                         sizeof(ld_path), NULL);
 
     if (libc_path[0] == '\0' && ld_path[0] == '\0') {
-        fprintf(stderr,
-                "Error: Tidak ditemukan file libc*.so* maupun ld-*.so* di "
-                "direktori challenge.\n");
+        ui_err("Tidak ditemukan file libc*.so* maupun ld-*.so* di direktori challenge.");
         db_free_challenge(&chal);
         return 1;
     }
@@ -178,14 +172,14 @@ int cmd_patch(int argc, char *argv[]) {
     }
 
     if (pn < 0 || (size_t)pn >= sizeof(patched_bin)) {
-        fprintf(stderr, "Error: Path biner hasil patch terlalu panjang.\n");
+        ui_err("Path biner hasil patch terlalu panjang.");
         db_free_challenge(&chal);
         return 1;
     }
 
     if (strcmp(src_bin, patched_bin) != 0) {
         if (!copy_binary_file(src_bin, patched_bin)) {
-            fprintf(stderr, "Error: Gagal menyalin biner ke %s\n", patched_bin);
+            ui_err("Gagal menyalin biner ke %s", patched_bin);
             db_free_challenge(&chal);
             return 1;
         }
@@ -216,17 +210,16 @@ int cmd_patch(int argc, char *argv[]) {
     db_free_challenge(&chal);
 
     if (upd != 1) {
-        fprintf(stderr, "Error: Biner berhasil di-patch, tetapi gagal "
-                        "memperbarui database.\n");
+        ui_err("Biner berhasil di-patch, tetapi gagal memperbarui database.");
         return 1;
     }
 
-    printf("[OK] Binary berhasil di-patch -> %s\n", patched_bin);
+    ui_ok("Binary berhasil di-patch -> %s", patched_bin);
     if (ld_path[0] != '\0') {
-        printf("     Interpreter : %s\n", ld_path);
+        ui_kv("Interp", ld_path, 4);
     }
     if (rpath_dir[0] != '\0') {
-        printf("     RPATH       : %s\n", rpath_dir);
+        ui_kv("RPATH", rpath_dir, 4);
     }
     return 0;
 }

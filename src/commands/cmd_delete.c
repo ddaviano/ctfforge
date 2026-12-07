@@ -2,10 +2,46 @@
 #include "../../include/cmd_delete.h"
 #include "../../include/storage.h"
 #include "../../include/utils.h"
+#include <errno.h>
 #include <getopt.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/stat.h>
+
+/* Tiap komponen setelah "challenges/" harus nama biasa dan bukan symlink. */
+static int has_safe_components(const char *path) {
+    char prefix[1024];
+    size_t len = strlen(path);
+    if (len >= sizeof(prefix)) {
+        return 0;
+    }
+    memcpy(prefix, path, len + 1);
+
+    char *part = prefix + 11;
+    while (part) {
+        char *slash = strchr(part, '/');
+        if (slash) {
+            *slash = '\0';
+        }
+        if (part[0] == '\0' || strcmp(part, ".") == 0 ||
+            strcmp(part, "..") == 0) {
+            return 0;
+        }
+        struct stat st;
+        if (lstat(prefix, &st) == 0) {
+            if (S_ISLNK(st.st_mode)) {
+                return 0;
+            }
+        } else if (errno != ENOENT) {
+            return 0;
+        }
+        if (slash) {
+            *slash = '/';
+        }
+        part = slash ? slash + 1 : NULL;
+    }
+    return 1;
+}
 
 static int is_safe_purge_path(const char *path) {
     if (!path || strncmp(path, "challenges/", 11) != 0) {
@@ -22,7 +58,7 @@ static int is_safe_purge_path(const char *path) {
     if (lstat("challenges", &root_st) != 0 || !S_ISDIR(root_st.st_mode)) {
         return 0;
     }
-    return 1;
+    return has_safe_components(path);
 }
 
 int cmd_delete(int argc, char *argv[]) {

@@ -20,3 +20,11 @@ core
 
 # db
 *.db
+
+*.db
+*.jsonl
+HANDOFF_CONTEXT.md
+old_session_backup/
+challenges/
+data/
+*.patch

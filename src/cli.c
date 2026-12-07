@@ -27,7 +27,7 @@ void print_help(void) {
     puts("  add [options]              Add a new challenge manually");
     puts("  import <url> [options]     Import challenge from URL");
     puts("  edit <id> [options]        Edit challenge metadata/status/notes");
-    puts("  solve <id> [--wip|--undo]  Update challenge solve status");
+    puts("  solve <id> [options]       Update status (-f flag, --wip, --undo)");
     puts("  delete <id> [--purge]      Remove challenge from DB (and disk)");
     puts("  path <id> [--bin]          Print challenge or binary path");
     puts("  inspect <id|path>          Inspect ELF protections (checksec)");

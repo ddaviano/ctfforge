@@ -134,7 +134,21 @@ int main(void) {
     char *sj[] = {"ctfforge", "show", "--json", "1"};
     assert(cmd_show(4, sj) == 0);
     char *st[] = {"ctfforge", "stats", "--json"};
+    fp = freopen("temp_out.txt", "w", stdout);
+    assert(fp != NULL);
     assert(cmd_stats(3, st) == 0);
+    fflush(stdout);
+    freopen("/dev/tty", "w", stdout);
+    rfp = fopen("temp_out.txt", "r");
+    assert(rfp != NULL);
+    nread = fread(out, 1, sizeof(out) - 1, rfp);
+    out[nread] = '\0';
+    fclose(rfp);
+    remove("temp_out.txt");
+    assert(strstr(out, "\"total\":3,\"solved\":1,\"wip\":0,\"todo\":2") != NULL);
+    assert(strstr(out, "\"with_flag\":1") != NULL);
+    assert(strstr(out, "\"pwn\":{\"total\":2,\"solved\":1}") != NULL);
+    assert(strstr(out, "\"rev\":{\"total\":1,\"solved\":0}") != NULL);
 
     /* Test path command */
     char *pa[] = {"ctfforge", "path", "1"};
@@ -204,6 +218,40 @@ int main(void) {
     assert(cmd_delete(3, del_ok) == 0);
 
     assert(remove_dir_recursive(dir) == 0);
+
+    /* --purge: tolak symlink di tengah path dan komponen "." */
+    char sandbox[] = "/tmp/cfpurgeXXXXXX";
+    assert(mkdtemp(sandbox) != NULL);
+    char oldcwd[1024];
+    assert(getcwd(oldcwd, sizeof(oldcwd)) != NULL);
+    assert(chdir(sandbox) == 0);
+    assert(mkdir("challenges", 0700) == 0);
+    assert(mkdir("challenges/other", 0700) == 0);
+    assert(mkdir("victim", 0700) == 0);
+    assert(mkdir("victim/keep", 0700) == 0);
+    assert(symlink("../victim", "challenges/link") == 0);
+
+    const char *unsafe[] = {"challenges/link/keep", "challenges/link",
+                            "challenges/./.", "challenges/other//x"};
+    for (size_t i = 0; i < sizeof(unsafe) / sizeof(unsafe[0]); i++) {
+        assert(db_insert("P", "E", CATEGORY_PWN, 2026, unsafe[i]) != 0);
+        Challenge *all = NULL;
+        int n = db_get_all(&all);
+        assert(n > 0);
+        unsigned int last = 0;
+        for (int j = 0; j < n; j++) {
+            if (all[j].id > last) last = all[j].id;
+        }
+        db_free_all(all, n);
+        char idbuf[16];
+        snprintf(idbuf, sizeof(idbuf), "%u", last);
+        char *dp[] = {"ctfforge", "delete", "--purge", idbuf};
+        assert(cmd_delete(4, dp) == 1);
+        assert(access("victim/keep", F_OK) == 0);
+        assert(access("challenges/other", F_OK) == 0);
+    }
+    assert(chdir(oldcwd) == 0);
+    assert(remove_dir_recursive(sandbox) == 0);
 
     db_close();
 

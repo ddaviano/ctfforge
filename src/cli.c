@@ -13,6 +13,7 @@
 #include "../include/cmd_note.h"
 #include "../include/cmd_template.h"
 #include "../include/cmd_patch.h"
+#include "../include/cmd_scan.h"
 #include "../include/storage.h"
 #include "../include/utils.h"
 #include <stdio.h>
@@ -36,6 +37,7 @@ void print_help(void) {
     puts("  path <id> [--bin]          Print challenge or binary path");
     puts("  note <id> [text...]        Append note or open notes.md in $EDITOR");
     puts("  patch <id>                 Patch binary interpreter & RPATH via patchelf");
+    puts("  scan <dir> [options]       Bulk scan and import local ELF challenges");
     puts("  inspect <id|path>          Inspect ELF protections (checksec)");
     puts("  template <id> [--force]    Generate solve.py & notes.md");
     puts("  stats [--json]             Show local CTF solve statistics");
@@ -116,6 +118,8 @@ int ctfforge_cli(int argc, char *argv[]) {
         rc = cmd_note(argc, argv);
     } else if (strcmp(argv[1], "patch") == 0) {
         rc = cmd_patch(argc, argv);
+    } else if (strcmp(argv[1], "scan") == 0) {
+        rc = cmd_scan(argc, argv);
     } else {
         fprintf(stderr, "Unknown Command: %s\n", argv[1]);
         rc = 1;

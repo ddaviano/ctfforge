@@ -52,6 +52,11 @@ int ctfforge_cli(int argc, char *argv[]) {
         return 1;
     }
 
+    if (!ensure_parent_dir(db_path)) {
+        fprintf(stderr, "Error: tidak bisa membuat folder database\n");
+        return 1;
+    }
+
     if (!db_init(db_path)) {
         fprintf(stderr, "Error: Gagal membuka atau membuat database\n");
         return 1;

@@ -71,6 +71,33 @@ make                        # builds build/ctfforge
 make install                # installs to ~/.local/bin/ctfforge
 make uninstall              # removes ~/.local/bin/ctfforge
 ```
+# CTFForge
+
+A fast, local Capture The Flag (CTF) challenge manager and static ELF triage CLI written in C11.
+
+## Features
+
+- **Local SQLite tracking**: Store challenge metadata, status (`todo`, `wip`, `solved`), remote endpoints, notes, and flags in a single local database.
+- **Automated archive & directory ingestion**: Download and safely extract `.zip`, `.tar`, `.tar.gz`, and `.tgz` archives via `libcurl` and `libarchive`, or bulk-import existing local challenge folders with `scan`.
+- **Static ELF triage (`libelf`)**: Automatically inspect architecture, endianness, PIE, NX, RELRO, stack canary, stripped status, interpreter, RUNPATH, risky imports, win symbols, and nearby `libc`/`ld`/`Dockerfile`.
+- **Zero-friction exploit workflow**: Auto-executable (`+x`) permissions on detected ELF binaries, Git LFS pointer detection, automatic `patchelf` binary patching (`patch`), one-command `solve.py`/`notes.md`/dummy `flag.txt` scaffolding, quick timestamped notes + `$EDITOR` integration (`note`), and integrated local/remote/GDB runner.
+
+## Dependencies
+
+- GCC or Clang (C11)
+- `libsqlite3`
+- `libcurl`
+- `libarchive`
+- `libelf` (`elfutils-libelf-devel` on Fedora/RHEL, `libelf-dev` on Debian/Ubuntu)
+- `patchelf` (optional, required for `ctfforge patch`)
+
+## Build & Installation
+
+```bash
+make                        # builds build/ctfforge
+make install                # installs to ~/.local/bin/ctfforge
+make uninstall              # removes ~/.local/bin/ctfforge
+```
 
 Ensure `~/.local/bin` is in your `PATH`.
 
@@ -84,11 +111,14 @@ ctfforge <command> [options]
 | :--- | :--- |
 | `add -n NAME -e EVENT -c pwn\|rev -y YEAR -p PATH [-r REMOTE]` | Add a local challenge and auto-triage ELF |
 | `import URL [-n NAME] [-e EVENT] [-c pwn\|rev] [-y YEAR] [-r REMOTE]` | Download, extract, and triage challenge |
+| `scan DIR [-e EVENT] [-c pwn\|rev] [-y YEAR]` | Recursively scan and bulk-import local ELF challenges |
 | `list [-c] [-y] [-s todo\|wip\|solved] [-e EVENT] [-x ELF] [--json] [KEYWORD...]` | List and filter |
 | `show ID [--json]` | Show details |
 | `edit ID [-n] [-e] [-c] [-y] [-p] [-s] [-f FLAG] [-r] [--notes TEXT]` | Change metadata |
+| `note ID [TEXT...]` | Append timestamped note (syncs `notes.md`) or open in `$EDITOR` |
 | `solve ID [-f FLAG] [--wip\|--undo]` | Update status |
 | `inspect ID\|PATH` | Static ELF triage |
+| `patch ID` | Copy binary to `<bin>_patched` and set local `ld`/`RPATH` via `patchelf` |
 | `template ID [--force]` | Create `solve.py`, `notes.md`, and dummy `flag.txt` |
 | `run ID [--remote] [--gdb]` | Run `solve.py` inside the challenge directory |
 | `path ID [--bin]` | Print the challenge or binary path |
@@ -102,10 +132,13 @@ Without flags, `import` uses the file name, event `Imported Challenge`, category
 ### Examples
 
 ```bash
-ctfforge import https://example.com/chall.zip -e picoCTF -y 2026 -r "nc pwn.ctf.org 1337"
+ctfforge import [https://example.com/chall.zip](https://example.com/chall.zip) -e picoCTF -y 2026 -r "nc pwn.ctf.org 1337"
+ctfforge scan ./ctf-archives/2025 -e "CTF 2025"
 ctfforge list -c pwn -s todo -x 'No PIE'
 ctfforge inspect 1
+ctfforge patch 1
 ctfforge template 1
+ctfforge note 1 "offset RIP = 72, win = 0x401196"
 ctfforge run 1
 ctfforge run 1 --gdb
 ctfforge run 1 --remote
@@ -113,9 +146,9 @@ ctfforge solve 1 -f 'CTF{pwned_123}'
 ctfforge stats
 ```
 
-## ELF triage
+## ELF triage & patching
 
-`inspect` reports architecture, PIE, NX, RELRO, stack canary, stripped state, interpreter, RUNPATH, risky imports, "win" symbols, and nearby libc, loader and `Dockerfile`. `add` and `import` run triage automatically when they find an ELF, ensure executable permissions (`+x`), and warn if a file is an unfetched Git LFS pointer.
+`inspect` reports architecture, PIE, NX, RELRO, stack canary, stripped state, interpreter, RUNPATH, risky imports, "win" symbols, and nearby libc, loader and `Dockerfile`. `add`, `import`, and `scan` run triage automatically when they find an ELF, ensure executable permissions (`+x`), and warn if a file is an unfetched Git LFS pointer. `patch` duplicates the original binary to `<bin>_patched`, applies the local loader and `RPATH` via `patchelf`, and updates the database entry so `template` and `run` use the patched binary automatically.
 
 ## Data and files
 
@@ -127,6 +160,7 @@ ctfforge stats
 
 - Downloads are limited to HTTP/HTTPS, 10 redirects and 100 MiB.
 - Extraction (`.zip`, `.tar`, `.tar.gz`, `.tgz`) rejects path traversal, links and special files. Limits are 1000 entries, 100 MiB per file and 256 MiB in total.
+- `scan` skips symlinks and hidden directories, enforces a maximum recursion depth of 5, and rejects paths containing `..` or control characters.
 - Terminal control characters are filtered from displayed text.
 - `delete --purge` only removes paths under `./challenges/` that contain no symlinks or `.` / `..` components.
 

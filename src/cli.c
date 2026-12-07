@@ -9,6 +9,7 @@
 #include "../include/cmd_show.h"
 #include "../include/cmd_solve.h"
 #include "../include/cmd_stats.h"
+#include "../include/cmd_run.h"
 #include "../include/cmd_template.h"
 #include "../include/storage.h"
 #include "../include/utils.h"
@@ -27,6 +28,7 @@ void print_help(void) {
     puts("  add [options]              Add a new challenge manually");
     puts("  import <url> [options]     Import challenge from URL");
     puts("  edit <id> [options]        Edit challenge metadata/status/notes");
+    puts("  run <id> [--remote] [--gdb] Execute solve.py in challenge dir");
     puts("  solve <id> [options]       Update status (-f flag, --wip, --undo)");
     puts("  delete <id> [--purge]      Remove challenge from DB (and disk)");
     puts("  path <id> [--bin]          Print challenge or binary path");
@@ -61,7 +63,7 @@ int ctfforge_cli(int argc, char *argv[]) {
         print_help();
         return 0;
     } else if (strcmp(argv[1], "--version") == 0 || strcmp(argv[1], "-v") == 0) {
-        puts("CTFForge v0.8.0");
+        puts("CTFForge v0.9.0");
         return 0;
     }
 
@@ -104,7 +106,9 @@ int ctfforge_cli(int argc, char *argv[]) {
         rc = cmd_template(argc, argv);
     } else if (strcmp(argv[1], "stats") == 0) {
         rc = cmd_stats(argc, argv);
-    } else {
+    } else if (strcmp(argv[1], "run") == 0) {
+        rc = cmd_run(argc, argv);
+    }else {
         fprintf(stderr, "Unknown Command: %s\n", argv[1]);
         rc = 1;
     }

@@ -284,6 +284,8 @@ int cmd_template(int argc, char *argv[]) {
     fputs("\ndef start():\n", fp);
     fputs("    if args.REMOTE:\n", fp);
     fputs("        return remote(HOST, PORT)\n", fp);
+    fputs("    if args.GDB:\n", fp);
+    fputs("        return gdb.debug(BIN, gdbscript='b main\\nc')\n", fp);
     fputs("    return process(BIN)\n\n", fp);
     fputs("def main():\n", fp);
     fputs("    io = start()\n", fp);

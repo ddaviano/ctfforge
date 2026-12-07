@@ -1,15 +1,20 @@
 CC       = gcc
 CFLAGS   = -std=c11 -Wall -Wextra -Wpedantic -g -MMD -MP
 CPPFLAGS = -Iinclude
-LDLIBS   = -lsqlite3 -lcurl -larchive
+LDLIBS   = -lsqlite3 -lcurl -larchive -lelf
 
 SANITIZE     = -fsanitize=address,undefined
 TEST_CFLAGS  = $(CFLAGS) $(SANITIZE)
 TEST_LDFLAGS = $(SANITIZE)
 
 SRC    = src/main.c src/cli.c src/storage.c src/ingest.c src/utils.c \
+         src/elf_triage.c \
          src/commands/cmd_list.c src/commands/cmd_show.c \
-         src/commands/cmd_add.c src/commands/cmd_import.c
+         src/commands/cmd_add.c src/commands/cmd_import.c \
+         src/commands/cmd_edit.c src/commands/cmd_solve.c \
+         src/commands/cmd_delete.c src/commands/cmd_path.c \
+         src/commands/cmd_inspect.c src/commands/cmd_template.c \
+         src/commands/cmd_stats.c
 OBJ    = $(SRC:.c=.o)
 TARGET = build/ctfforge
 

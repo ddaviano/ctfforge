@@ -1,3 +1,4 @@
+#define _POSIX_C_SOURCE 200809L
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -7,6 +8,17 @@
 #include "../include/cmd_list.h"  
 #include "../include/cmd_show.h"
 #include "../include/cmd_add.h"
+#include "../include/cmd_import.h"
+#include "../include/cmd_edit.h"
+#include "../include/cmd_solve.h"
+#include "../include/cmd_delete.h"
+#include "../include/cmd_path.h"
+#include "../include/cmd_inspect.h"
+#include "../include/cmd_stats.h"
+#include "../include/cmd_template.h"
+#include "../include/utils.h"
+#include <stdlib.h>
+#include <sys/stat.h>
 
 void capture_stdout(void (*func)(void), char *buffer, size_t max_len) {
     FILE *fp = freopen("temp_out.txt", "w", stdout);
@@ -66,8 +78,140 @@ int main(void) {
 
     char *c2[] = {"ctfforge", "show", "1"};
     assert(cmd_show(3, c2) == 0);
-    
+
+    /* Reject empty & control-char inputs in cmd_add */
+    char *bad_empty[] = {"ctfforge", "add", "-n", "", "-e", "Ev", "-c", "pwn", "-y", "2024", "-p", "path/e"};
+    assert(cmd_add(12, bad_empty) == 1);
+
+    char *bad_ctrl[] = {"ctfforge", "add", "-n", "Evil\x1b[31m", "-e", "Ev", "-c", "pwn", "-y", "2024", "-p", "path/c"};
+    assert(cmd_add(12, bad_ctrl) == 1);
+
+    /* Reject path traversal in import URL before touching network */
+    char *bad_imp[] = {"ctfforge", "import", "https://example.com/.."};
+    assert(cmd_import(3, bad_imp) == 1);
+
+    /* Sanitize terminal injection in list search output */
+    char *esc_search[] = {"ctfforge", "list", "buf\x1b[31m", NULL};
+    FILE *fp = freopen("temp_out.txt", "w", stdout);
+    assert(fp != NULL);
+    assert(cmd_list(3, esc_search) == 0);
+    fflush(stdout);
+    freopen("/dev/tty", "w", stdout);
+    FILE *rfp = fopen("temp_out.txt", "r");
+    assert(rfp != NULL);
+    size_t nread = fread(out, 1, sizeof(out) - 1, rfp);
+    out[nread] = '\0';
+    fclose(rfp);
+    remove("temp_out.txt");
+    assert(strchr(out, '\x1b') == NULL);
+    assert(strstr(out, "Search : buf[31m") != NULL);
+
+    /* Test edit + solve with flag + flexible flag order + json output */
+    char *ed[] = {"ctfforge", "edit", "--notes", "ret2win\"ok", "-s", "wip", "-r", "nc pwn.ctf.org 1337", "1"};
+    assert(cmd_edit(9, ed) == 0);
+
+    char *sv[] = {"ctfforge", "solve", "-f", "CTF{pwned_123}", "1"};
+    assert(cmd_solve(5, sv) == 0);
+
+    char *lj[] = {"ctfforge", "list", "-s", "solved", "--json", NULL};
+    fp = freopen("temp_out.txt", "w", stdout);
+    assert(fp != NULL);
+    assert(cmd_list(5, lj) == 0);
+    fflush(stdout);
+    freopen("/dev/tty", "w", stdout);
+    rfp = fopen("temp_out.txt", "r");
+    assert(rfp != NULL);
+    nread = fread(out, 1, sizeof(out) - 1, rfp);
+    out[nread] = '\0';
+    fclose(rfp);
+    remove("temp_out.txt");
+    assert(strstr(out, "\"status\":\"solved\"") != NULL);
+    assert(strstr(out, "\"notes\":\"ret2win\\\"ok\"") != NULL);
+    assert(strstr(out, "\"flag\":\"CTF{pwned_123}\"") != NULL);
+    assert(strstr(out, "\"remote\":\"nc pwn.ctf.org 1337\"") != NULL);
+
+    /* Test show --json before id + stats */
+    char *sj[] = {"ctfforge", "show", "--json", "1"};
+    assert(cmd_show(4, sj) == 0);
+    char *st[] = {"ctfforge", "stats", "--json"};
+    assert(cmd_stats(3, st) == 0);
+
+    /* Test path command */
+    char *pa[] = {"ctfforge", "path", "1"};
+    assert(cmd_path(3, pa) == 0);
+
+    /* Test inspect + template on a real temp directory containing build/ctfforge + libc */
+    char cdir[] = "/tmp/cfclitempXXXXXX";
+    char *dir = mkdtemp(cdir);
+    assert(dir != NULL);
+    char cbin[512];
+    snprintf(cbin, sizeof(cbin), "%s/chall", dir);
+    FILE *in = fopen("build/ctfforge", "rb");
+    assert(in != NULL);
+    FILE *bout = fopen(cbin, "wb");
+    assert(bout != NULL);
+    char copybuf[4096];
+    size_t nr;
+    while ((nr = fread(copybuf, 1, sizeof(copybuf), in)) > 0) {
+        assert(fwrite(copybuf, 1, nr, bout) == nr);
+    }
+    fclose(in);
+    fclose(bout);
+
+    char clibc[512];
+    snprintf(clibc, sizeof(clibc), "%s/libc.so.6", dir);
+    FILE *lfp = fopen(clibc, "w");
+    assert(lfp != NULL);
+    fclose(lfp);
+
+    char *add_real[] = {"ctfforge", "add", "-n", "RealBin", "-e", "LocalCTF", "-c", "pwn", "-y", "2026", "-r", "pwn.ctf.org:31337", "-p", dir};
+    assert(cmd_add(14, add_real) == 0);
+
+    char *ins[] = {"ctfforge", "inspect", "4"};
+    assert(cmd_inspect(3, ins) == 0);
+
+    /* Filter by ELF summary */
+    char *lx[] = {"ctfforge", "list", "-x", "RELRO", NULL};
+    assert(cmd_list(4, lx) == 0);
+
+    char *tpl[] = {"ctfforge", "template", "4"};
+    assert(cmd_template(3, tpl) == 0);
+    /* Second run without --force must refuse overwrite */
+    assert(cmd_template(3, tpl) == 1);
+
+    char solve_py[512], notes_md[512];
+    snprintf(solve_py, sizeof(solve_py), "%s/solve.py", dir);
+    snprintf(notes_md, sizeof(notes_md), "%s/notes.md", dir);
+    assert(access(solve_py, F_OK) == 0);
+    assert(access(notes_md, F_OK) == 0);
+
+    /* Verify solve.py picked up remote host/port and libc */
+    FILE *sfp = fopen(solve_py, "r");
+    assert(sfp != NULL);
+    nread = fread(out, 1, sizeof(out) - 1, sfp);
+    out[nread] = '\0';
+    fclose(sfp);
+    assert(strstr(out, "HOST = 'pwn.ctf.org'") != NULL);
+    assert(strstr(out, "PORT = 31337") != NULL);
+    assert(strstr(out, "libc = ELF('./libc.so.6'") != NULL);
+
+    /* delete --purge must refuse paths outside challenges/ */
+    char *del_bad_purge[] = {"ctfforge", "delete", "--purge", "4"};
+    assert(cmd_delete(4, del_bad_purge) == 1);
+
+    /* delete without --purge succeeds */
+    char *del_ok[] = {"ctfforge", "delete", "4"};
+    assert(cmd_delete(3, del_ok) == 0);
+
+    assert(remove_dir_recursive(dir) == 0);
+
     db_close();
+
+    /* db_get_all should report error (-1) when db is closed */
+    Challenge *err_chals = NULL;
+    assert(db_get_all(&err_chals) == -1);
+    assert(err_chals == NULL);
+
     printf("Test cli... PASSED\n");
     return 0;
 }

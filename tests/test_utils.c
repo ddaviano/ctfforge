@@ -66,6 +66,31 @@ int main(void) {
     assert(contains_ci(NULL, "x") == 0);
     assert(contains_ci("ab", "abc") == 0);
 
+    assert(has_control_chars("normal_text-123") == 0);
+    assert(has_control_chars("esc\x1b[31m") == 1);
+    assert(has_control_chars("new\nline") == 1);
+    assert(has_control_chars("del\x7f" "char") == 1);
+    assert(has_control_chars(NULL) == 0);
+
+    char db_buf[64];
+    assert(resolve_db_path(NULL, sizeof(db_buf)) == 0);
+    assert(resolve_db_path(db_buf, 0) == 0);
+    assert(ensure_parent_dir(NULL) == 0);
+
+    char np[64];
+    assert(normalize_path("challenges/foo///", np, sizeof(np)) == 1);
+    assert(strcmp(np, "challenges/foo") == 0);
+    assert(normalize_path("/", np, sizeof(np)) == 1);
+    assert(strcmp(np, "/") == 0);
+
+    char host[64];
+    int port = 0;
+    assert(parse_remote_endpoint("pwn.ctf.org:1337", host, sizeof(host), &port) == 1);
+    assert(strcmp(host, "pwn.ctf.org") == 0 && port == 1337);
+    assert(parse_remote_endpoint("nc 10.0.0.1 9001", host, sizeof(host), &port) == 1);
+    assert(strcmp(host, "10.0.0.1") == 0 && port == 9001);
+    assert(parse_remote_endpoint("bad:99999", host, sizeof(host), &port) == 0);
+
     printf("Test utils... PASSED\n");
     return 0;
 }

@@ -7,6 +7,12 @@ typedef enum {
   CATEGORY_REV
 } ChallengeCategory;
 
+typedef enum {
+  STATUS_TODO = 0,
+  STATUS_IN_PROGRESS = 1,
+  STATUS_SOLVED = 2
+} ChallengeStatus;
+
 typedef struct {
   unsigned int id;
   char *name;
@@ -14,6 +20,12 @@ typedef struct {
   ChallengeCategory category;
   unsigned int year;
   char *path;
+  ChallengeStatus status;
+  char *notes;
+  char *binary_path;
+  char *elf_summary;
+  char *flag;
+  char *remote;
 } Challenge;
 
 int ctfforge_cli(int argc, char *argv[]);

@@ -14,7 +14,7 @@ SRC    = src/main.c src/cli.c src/storage.c src/ingest.c src/utils.c \
          src/commands/cmd_edit.c src/commands/cmd_solve.c \
          src/commands/cmd_delete.c src/commands/cmd_path.c \
          src/commands/cmd_inspect.c src/commands/cmd_template.c \
-         src/commands/cmd_stats.c src/commands/cmd_run.c
+         src/commands/cmd_stats.c src/commands/cmd_run.c src/commands/cmd_note.c
 OBJ    = $(SRC:.c=.o)
 TARGET = build/ctfforge
 

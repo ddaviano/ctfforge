@@ -16,6 +16,7 @@
 #include "../include/cmd_inspect.h"
 #include "../include/cmd_stats.h"
 #include "../include/cmd_template.h"
+#include "../include/cmd_note.h"
 #include "../include/utils.h"
 #include <stdlib.h>
 #include <sys/stat.h>
@@ -95,7 +96,8 @@ int main(void) {
     FILE *fp = freopen("temp_out.txt", "w", stdout);
     assert(fp != NULL);
     assert(cmd_list(3, esc_search) == 0);
-    fflush(stdout);
+    fflush(stdout);char *nt1[] = {"ctfforge", "note", "1", "offset", "RIP", "=", "72"};
+assert(cmd_note(7, nt1) == 0);
     freopen("/dev/tty", "w", stdout);
     FILE *rfp = fopen("temp_out.txt", "r");
     assert(rfp != NULL);
@@ -253,9 +255,11 @@ int main(void) {
     assert(chdir(oldcwd) == 0);
     assert(remove_dir_recursive(sandbox) == 0);
 
+    char *nt100[] = {"ctfforge", "note", "1", "offset", "RIP", "=", "72"};
+    assert(cmd_note(7, nt100) == 0);
+
     db_close();
 
-    /* db_get_all should report error (-1) when db is closed */
     Challenge *err_chals = NULL;
     assert(db_get_all(&err_chals) == -1);
     assert(err_chals == NULL);

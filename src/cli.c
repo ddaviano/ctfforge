@@ -10,6 +10,7 @@
 #include "../include/cmd_solve.h"
 #include "../include/cmd_stats.h"
 #include "../include/cmd_run.h"
+#include "../include/cmd_note.h"
 #include "../include/cmd_template.h"
 #include "../include/storage.h"
 #include "../include/utils.h"
@@ -32,6 +33,7 @@ void print_help(void) {
     puts("  solve <id> [options]       Update status (-f flag, --wip, --undo)");
     puts("  delete <id> [--purge]      Remove challenge from DB (and disk)");
     puts("  path <id> [--bin]          Print challenge or binary path");
+    puts("  note <id> [text...]        Append note or open notes.md in $EDITOR");
     puts("  inspect <id|path>          Inspect ELF protections (checksec)");
     puts("  template <id> [--force]    Generate solve.py & notes.md");
     puts("  stats [--json]             Show local CTF solve statistics");
@@ -108,7 +110,9 @@ int ctfforge_cli(int argc, char *argv[]) {
         rc = cmd_stats(argc, argv);
     } else if (strcmp(argv[1], "run") == 0) {
         rc = cmd_run(argc, argv);
-    }else {
+    } else if (strcmp(argv[1], "note") == 0) {
+        rc = cmd_note(argc, argv);
+    } else {
         fprintf(stderr, "Unknown Command: %s\n", argv[1]);
         rc = 1;
     }

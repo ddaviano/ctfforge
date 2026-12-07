@@ -20,7 +20,6 @@ TARGET = build/ctfforge
 
 TEST_SRC   = $(filter-out src/main.c, $(SRC))
 
-# Pisahkan file test
 ALL_TEST_FILES    = $(wildcard tests/test_*.c)
 UNIT_FILES        = $(filter-out tests/test_download.c, $(ALL_TEST_FILES))
 INTEGRATION_FILES = tests/test_download.c
@@ -41,23 +40,21 @@ build/test_%: tests/test_%.c $(TEST_SRC)
 	@mkdir -p build
 	$(CC) $(CPPFLAGS) $(TEST_CFLAGS) $< $(TEST_SRC) -o $@ $(TEST_LDFLAGS) $(LDLIBS)
 
-# Target test offline (Cepat, tanpa internet)
 test: $(UNIT_BIN)
 	@for t in $(UNIT_BIN); do \
 		echo "=== $$t ==="; \
 		LSAN_OPTIONS=suppressions=.lsan_suppressions ./$$t || exit 1; \
 		echo ""; \
 	done
-	@echo "✅ Semua unit test lulus"
+	@echo "[OK] Unit test success all."
 
-# Target test online (Butuh internet)
 test-integration: $(INTEGRATION_BIN)
 	@for t in $(INTEGRATION_BIN); do \
 		echo "=== $$t ==="; \
 		LSAN_OPTIONS=suppressions=.lsan_suppressions ./$$t || exit 1; \
 		echo ""; \
 	done
-	@echo "✅ Integration test lulus"
+	@echo "[OK] Integration test success."
 
 run: $(TARGET)
 	./$(TARGET)
@@ -67,6 +64,15 @@ clean:
 	rm -f $(OBJ:.o=.d)
 	rm -rf build/
 
-.PHONY: all test test-integration run clean
+PREFIX ?= $(HOME)/.local
+
+install: $(TARGET)
+	install -d $(PREFIX)/bin
+	install -m 755 $(TARGET) $(PREFIX)/bin/ctfforge
+
+uninstall:
+	rm -f $(PREFIX)/bin/ctfforge
+
+.PHONY: all test test-integration run install uninstall clean
 
 -include $(OBJ:.o=.d)

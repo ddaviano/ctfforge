@@ -1,4 +1,6 @@
 #define _POSIX_C_SOURCE 200809L
+#include <stddef.h>
+#include <sys/types.h>
 #include "../include/elf_triage.h"
 #include <dirent.h>
 #include <elf.h>
@@ -40,6 +42,7 @@ static int is_stack_chk_symbol(const char *name) {
     if (!name) {
         return 0;
     }
+
     return strncmp(name, "__stack_chk_fail", 16) == 0 ||
            strncmp(name, "__stack_chk_guard", 17) == 0;
 }
@@ -48,19 +51,20 @@ static void append_unique_token(char *buf, size_t buf_sz, const char *tok) {
     if (!buf || buf_sz == 0 || !tok || tok[0] == '\0') {
         return;
     }
-    /* Strip @GLIBC... version suffix if present */
+
     char clean[64];
     size_t len = strcspn(tok, "@");
     if (len == 0) {
         return;
     }
+
     if (len >= sizeof(clean)) {
         len = sizeof(clean) - 1;
     }
+
     memcpy(clean, tok, len);
     clean[len] = '\0';
 
-    /* Avoid false substring duplicates by checking comma boundaries */
     size_t cur_len = strlen(buf);
     const char *p = buf;
     while ((p = strstr(p, clean)) != NULL) {
@@ -106,6 +110,23 @@ static int is_win_symbol(const char *name) {
            strcmp(name, "backdoor") == 0 || strcmp(name, "shell") == 0;
 }
 
+static int is_git_lfs_pointer(int fd, off_t file_size) {
+    static const char lsf_magic[] = "version https://git-lfs.github.com/spec/v1";
+    const size_t magic_len = sizeof(lsf_magic) - 1;
+
+    if (file_size < (off_t)magic_len || file_size > 1024) {
+        return 0;
+    }
+
+    char buffer[48];
+    ssize_t nr = pread(fd, buffer, magic_len, 0);
+    if (nr != (ssize_t)magic_len) {
+        return 0;
+    }
+
+    return memcmp(buffer, lsf_magic, magic_len) == 0;
+}
+
 int elf_analyze_file(const char *path, ElfTriage *out) {
     if (!path || path[0] == '\0' || !out) {
         return 0;
@@ -119,9 +140,18 @@ int elf_analyze_file(const char *path, ElfTriage *out) {
     }
 
     struct stat st;
-    if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) ||
-        st.st_size < (off_t)sizeof(Elf32_Ehdr) ||
-        st.st_size > ELF_MAX_FILE_BYTES) {
+    if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode)) {
+        close(fd);
+        return 0;
+    }
+
+    if (is_git_lfs_pointer(fd, st.st_size)) {
+        fprintf(stderr, "Warning: %s adalah pointer Git LFS (jalankan 'git lfs pull' untuk mengunduh biner asli)\n", path);
+        close(fd);
+        return 0;
+    }
+
+    if (st.st_size < (off_t)sizeof(Elf32_Ehdr) || st.st_size > ELF_MAX_FILE_BYTES) {
         close(fd);
         return 0;
     }
@@ -494,4 +524,31 @@ void elf_find_companions(const char *path, char *out_libc, size_t libc_sz,
         scan_companions_rec(dir_buf, 0, out_libc, libc_sz, out_ld, ld_sz,
                             out_dockerfile);
     }
+}
+
+int elf_ensure_executable(const char *path) {
+    if (!path || path[0] == '\0') {
+        return 0;
+    }
+
+    int fd = open(path, O_RDONLY | O_NOFOLLOW);
+    if (fd < 0) {
+        return 0;
+    }
+
+    struct stat st;
+    if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode)) {
+        close(fd);
+        return 0;
+    }
+
+    if ((st.st_mode & S_IXUSR) == 0) {
+        mode_t new_mode = (st.st_mode & 07777) | S_IXUSR | S_IXGRP | S_IXOTH;
+        if (fchmod(fd, new_mode) == 0) {
+            printf("[INFO] Menambahkan izin eksekusi (+x) pada %s\n", path);
+        }
+    }
+
+    close(fd);
+    return 1;
 }

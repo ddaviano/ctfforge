@@ -25,5 +25,6 @@ void elf_find_companions(const char *path, char *out_libc, size_t libc_sz,
                          char *out_ld, size_t ld_sz, int *out_dockerfile);
 int elf_try_triage_path(const char *path, char *out_bin, size_t bin_sz,
                         char *out_summary, size_t sum_sz);
+int elf_ensure_executable(const char *path);
 
 #endif

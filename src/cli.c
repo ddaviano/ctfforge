@@ -48,12 +48,12 @@ int ctfforge_cli(int argc, char *argv[]) {
 
     char db_path[1024];
     if (!resolve_db_path(db_path, sizeof(db_path))) {
-       fprintf(stderr, "Error: lokasi database tidak ditemukan\n");
+        fprintf(stderr, "Error: lokasi database tidak ditemukan\n");
         return 1;
     }
 
     if (!db_init(db_path)) {
-        fprintf(stderr, "Error: Gagal membuka atau membuat database");
+        fprintf(stderr, "Error: Gagal membuka atau membuat database\n");
         return 1;
     }
 

@@ -19,6 +19,7 @@
 #include "../include/storage.h"
 #include "../include/utils.h"
 #include "../include/ui.h"
+#include "../include/cmd_tui.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -41,6 +42,7 @@ void print_help(void) {
         printf("    patch     Copy binary to <bin>_patched and apply local ld/RPATH\n");
         printf("    template  Generate solve.py, notes.md, and flag.txt.example\n");
         printf("    gadgets   Scan ELF for common ROP gadgets and target strings (--json)\n");
+        printf("    tui       Launch interactive terminal dashboard\n");
         printf("    run       Execute solve.py inside challenge dir (--remote, --gdb)\n");
         printf("    writeup   Generate Jekyll markdown writeup draft (-o file, --force)\n");
         printf("    note      Append timestamped note or open notes.md in $EDITOR\n");
@@ -67,6 +69,7 @@ void print_help(void) {
         puts("  run <id> [--remote] [--gdb] Execute solve.py in challenge dir");
         puts("  solve <id> [options]       Update status (-f flag, --wip, --undo)");
         puts("  path <id> [--bin]          Print challenge or binary path");
+        puts("  tui                        Launch interactive terminal dashboard");
         puts("  stats [--json]             Show local CTF solve statistics");
         puts("  delete <id> [--purge]      Remove challenge from DB (and disk)");
         printf("  \033[1mMeta\033[0m\n");
@@ -137,6 +140,8 @@ int ctfforge_cli(int argc, char *argv[]) {
         rc = cmd_gadgets(argc, argv);
     } else if (strcmp(argv[1], "writeup") == 0){
         rc = cmd_writeup(argc, argv);
+    } else if(strcmp(argv[1], "tui") == 0) {
+        rc = cmd_tui(argc, argv);
     } else {
         fprintf(stderr, "Unknown Command: %s\n", argv[1]);
         rc = 1;

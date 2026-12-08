@@ -16,6 +16,7 @@
 #include "../include/cmd_stats.h"
 #include "../include/cmd_template.h"
 #include "../include/cmd_writeup.h"
+#include "../include/cmd_tui.h"
 #include "../include/ctfforge.h"
 #include "../include/storage.h"
 #include "../include/utils.h"
@@ -610,6 +611,10 @@ int main(void) {
     remove(wu_solve);
     remove(wu_notes);
     rmdir(wu_dir);
+
+    /* Test cmd_tui rejects extra arguments cleanly */
+    char *tui_bad[] = {"ctfforge", "tui", "extra"};
+    assert(cmd_tui(3, tui_bad) == 1);
 
     db_close();
 

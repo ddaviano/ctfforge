@@ -37,7 +37,7 @@ void print_help(void) {
         printf("  \033[1mTriage & Exploit\033[0m\n");
         printf("    inspect   Inspect ELF protections, symbols, and companions\n");
         printf("    patch     Copy binary to <bin>_patched and apply local ld/RPATH\n");
-        printf("    template  Generate solve.py, notes.md, and dummy flag.txt\n");
+        printf("    template  Generate solve.py, notes.md, and flag.txt.example\n");
         printf("    run       Execute solve.py inside challenge dir (--remote, --gdb)\n");
         printf("    note      Append timestamped note or open notes.md in $EDITOR\n");
         printf("    solve     Mark challenge solved (-f flag, --wip, --undo)\n");
@@ -65,8 +65,9 @@ void print_help(void) {
         puts("  path <id> [--bin]          Print challenge or binary path");
         puts("  stats [--json]             Show local CTF solve statistics");
         puts("  delete <id> [--purge]      Remove challenge from DB (and disk)");
-        puts("  --help, -h                 Show this help");
-        puts("  --version, -v              Show version");
+        printf("  \033[1mMeta\033[0m\n");
+        printf("    --help, -h     Show this help\n");
+        printf("    --version, -v  Show version\n\n");    
     }
 }
 int ctfforge_cli(int argc, char *argv[]) {
@@ -77,7 +78,7 @@ int ctfforge_cli(int argc, char *argv[]) {
         print_help();
         return 0;
     } else if (strcmp(argv[1], "--version") == 0 || strcmp(argv[1], "-v") == 0) {
-        puts("CTFForge v0.10.0");
+        puts("CTFForge v0.14.0");
         return 0;
     }
 

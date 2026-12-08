@@ -21,6 +21,8 @@ const char *status_to_str(ChallengeStatus status);
 int parse_category(const char *str, ChallengeCategory *out);
 int parse_status(const char *str, ChallengeStatus *out);
 int parse_year_str(const char *str, int *out_year);
+int parse_year_str(const char *str, int *out_year);
+int current_year(void);
 int parse_positive_id(const char *str, unsigned int *out_id);
 int normalize_path(const char *in, char *out, size_t size);
 int parse_remote_endpoint(const char *remote, char *host, size_t host_sz,

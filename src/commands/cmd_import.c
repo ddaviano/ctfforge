@@ -54,7 +54,7 @@ int cmd_import(int argc, char *argv[]) {
     const char *event = "Imported Challenge";
     const char *remote = "";
     ChallengeCategory category = CATEGORY_PWN;
-    int year = 2025;
+    int year = current_year();
 
     int sub_argc = argc - 1;
     char **sub_argv = argv + 1;
@@ -116,8 +116,8 @@ int cmd_import(int argc, char *argv[]) {
     if (optind >= sub_argc || optind + 1 != sub_argc) {
         fprintf(
             stderr,
-            "Usage: ctfforge import <url> [-n name] [-e event] [-c pwn|rev] "
-            "[-y year] [-r host:port]\n");
+            "Usage: ctfforge import <url> [-n name] [-e event] "
+            "[-c pwn|rev|web|crypto|forensics|misc|osint] [-y year] [-r host:port]\n");
         return 1;
     }
 

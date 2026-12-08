@@ -94,7 +94,7 @@ static unsigned int infer_year_from_path(const char *dir_path,
         }
         p++;
     }
-    return 2026;
+    return (unsigned int)current_year();
 }
 
 static int detect_direct_elf_in_dir(const char *dir_path, char *out_bin,
@@ -433,7 +433,7 @@ int cmd_scan(int argc, char *argv[]) {
             break;
         case 'c':
             if (!parse_category(optarg, &forced_cat)) {
-                ui_err("kategori harus pwn/rev");
+                ui_err("kategori harus pwn/rev/web/crypto/forensics/misc/osint");
                 return 1;
             }
             break;
@@ -444,9 +444,7 @@ int cmd_scan(int argc, char *argv[]) {
             }
             break;
         default:
-            fprintf(stderr,
-                    "Usage: ctfforge scan <dir> [-e event] [-c pwn|rev] [-y "
-                    "year]\n");
+            fprintf(stderr, "Usage: ctfforge scan <dir> [-e event] [-c pwn|rev|web|crypto|forensics|misc|osint] [-y year]\n");
             return 1;
         }
     }

@@ -12,6 +12,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <time.h>
 
 #define CATEGORY_TABLE_LEN (sizeof(CATEGORY_TABLE) / sizeof(CATEGORY_TABLE[0]))
 
@@ -357,6 +358,18 @@ int parse_year_str(const char *str, int *out_year) {
     }
     *out_year = (int)val;
     return 1;
+}
+
+int current_year(void) {
+    time_t now = time(NULL);
+    struct tm tm_now;
+    if (now != (time_t)-1 && localtime_r(&now, &tm_now) != NULL) {
+        int y = tm_now.tm_year + 1900;
+        if (y >= 2000 && y <= 2100) {
+            return y;
+        }
+    }
+    return 2026;
 }
 
 int parse_positive_id(const char *str, unsigned int *out_id) {

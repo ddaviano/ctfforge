@@ -616,6 +616,9 @@ int main(void) {
     char *tui_bad[] = {"ctfforge", "tui", "extra"};
     assert(cmd_tui(3, tui_bad) == 1);
 
+    char *run_no_docker[] = {"ctfforge", "run", "--docker", "6"};
+    assert(cmd_run(4, run_no_docker) == 1);
+
     db_close();
 
     Challenge *err_chals = NULL;

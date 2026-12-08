@@ -464,6 +464,9 @@ int cmd_tui(int argc, char *argv[]) {
             } else if (key == 'r' || key == 'R') {
                 char *args[] = {"ctfforge", "run", id_str};
                 run_subcommand_paused(cmd_run, 3, args);
+            } else if (key == 'd' || key == 'D') {
+                char *args[] = {"ctfforge", "run", id_str, "--docker"};
+                run_subcommand_paused(cmd_run, 4, args);
             } else if (key == 'n' || key == 'N') {
                 char notes_file[640];
                 resolve_notes_file(&filtered[sel], notes_file,

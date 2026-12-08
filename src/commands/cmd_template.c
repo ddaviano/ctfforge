@@ -101,8 +101,17 @@ static void write_notes_md(const char *notes_path, const Challenge *chal,
 }
 
 static void write_dummy_flag(const char *target_dir) {
+    char real_flag[640];
+    int rn = snprintf(real_flag, sizeof(real_flag), "%s/flag.txt", target_dir);
+    if (rn > 0 && (size_t)rn < sizeof(real_flag)) {
+        struct stat rst;
+        if (lstat(real_flag, &rst) == 0) {
+            return;
+        }
+    }
+
     char flag_path[640];
-    int fn = snprintf(flag_path, sizeof(flag_path), "%s/flag.txt", target_dir);
+    int fn = snprintf(flag_path, sizeof(flag_path), "%s/flag.txt.example", target_dir);
     if (fn < 0 || (size_t)fn >= sizeof(flag_path)) {
         return;
     }
@@ -119,7 +128,7 @@ static void write_dummy_flag(const char *target_dir) {
 
     fputs("CTF{dummy_flag_for_local_testing}\n", fp);
     if (fclose(fp) == 0) {
-        ui_ok("Dummy flag dibuat di: %s", flag_path);
+        ui_ok("Contoh flag dibuat di: %s", flag_path);
     }
 }
 

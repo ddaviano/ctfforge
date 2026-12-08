@@ -128,10 +128,13 @@ int cmd_solve(int argc, char *argv[]) {
     if (new_flag != NULL) {
         old_flag = chal.flag;
         chal.flag = (char *)new_flag;
+    } else if (target_status == STATUS_TODO) {
+        old_flag = chal.flag;
+        chal.flag = "";
     }
 
     int upd = db_update(&chal);
-    if (new_flag != NULL) {
+    if (old_flag != NULL) {
         chal.flag = old_flag;
     }
 
@@ -148,6 +151,7 @@ int cmd_solve(int argc, char *argv[]) {
         } else {
             ui_ok("Challenge '%s' ditandai %s (flag tersimpan).", chal.name,
                   status_to_str(target_status));
+            ui_warn("Tidak ada flag_hash verifier untuk challenge ini (mode pencatat langsung; gunakan --set-flag untuk mengaktifkan verifikasi SHA-256).");
         }
     } else {
         ui_ok("Challenge '%s' ditandai %s.", chal.name,

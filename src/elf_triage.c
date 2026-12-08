@@ -1,7 +1,8 @@
 #define _POSIX_C_SOURCE 200809L
+#include "../include/elf_triage.h"
+#include "../include/utils.h"
 #include <stddef.h>
 #include <sys/types.h>
-#include "../include/elf_triage.h"
 #include <dirent.h>
 #include <elf.h>
 #include <fcntl.h>
@@ -418,8 +419,13 @@ int elf_try_triage_path(const char *path, char *out_bin, size_t bin_sz,
     out_bin[0] = '\0';
     out_summary[0] = '\0';
 
-    if (!elf_find_challenge_binary(path, out_bin, bin_sz)) {
+    char found_bin[512] = {0};
+    if (!elf_find_challenge_binary(path, found_bin, sizeof(found_bin))) {
         return 0;
+    }
+
+    if (!resolve_real_path(found_bin, out_bin, bin_sz)) {
+        snprintf(out_bin, bin_sz, "%s", found_bin);
     }
 
     ElfTriage info;
@@ -543,7 +549,13 @@ int elf_ensure_executable(const char *path) {
     }
 
     if ((st.st_mode & S_IXUSR) == 0) {
-        mode_t new_mode = (st.st_mode & 07777) | S_IXUSR | S_IXGRP | S_IXOTH;
+        mode_t new_mode = (st.st_mode & 0777) | S_IXUSR;
+        if (st.st_mode & S_IRGRP) {
+            new_mode |= S_IXGRP;
+        }
+        if (st.st_mode & S_IROTH) {
+            new_mode |= S_IXOTH;
+        }
         if (fchmod(fd, new_mode) == 0) {
             printf("[INFO] Menambahkan izin eksekusi (+x) pada %s\n", path);
         }

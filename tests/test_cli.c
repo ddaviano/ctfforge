@@ -21,6 +21,7 @@
 #include "../include/cmd_template.h"
 #include "../include/cmd_note.h"
 #include "../include/cmd_patch.h"
+#include "../include/cmd_gadgets.h"
 #include "../include/cmd_run.h"
 #include "../include/cmd_scan.h"
 #include "../include/utils.h"
@@ -481,6 +482,29 @@ int main(void) {
     assert(cmd_run(5, rn_conflict) == 1);
 
     assert(remove_dir_recursive(v10dir) == 0);
+
+    /* Test cmd_gadgets on build/ctfforge (normal + --json) */
+    char *gd_ok[] = {"ctfforge", "gadgets", "build/ctfforge"};
+    assert(cmd_gadgets(3, gd_ok) == 0);
+
+    char *gd_json[] = {"ctfforge", "gadgets", "--json", "build/ctfforge"};
+    fp = freopen("temp_out.txt", "w", stdout);
+    assert(fp != NULL);
+    assert(cmd_gadgets(4, gd_json) == 0);
+    fflush(stdout);
+    freopen("/dev/tty", "w", stdout);
+    rfp = fopen("temp_out.txt", "r");
+    assert(rfp != NULL);
+    nread = fread(out, 1, sizeof(out) - 1, rfp);
+    out[nread] = '\0';
+    fclose(rfp);
+    remove("temp_out.txt");
+    assert(strstr(out, "\"gadgets\":[") != NULL);
+    assert(strstr(out, "\"strings\":[") != NULL);
+    assert(strstr(out, "/bin/sh") != NULL);
+
+    char *gd_bad[] = {"ctfforge", "gadgets", "/tmp/definitely_missing_elf_xyz"};
+    assert(cmd_gadgets(3, gd_bad) == 1);
 
     db_close();
 

@@ -14,6 +14,7 @@
 #include "../include/cmd_template.h"
 #include "../include/cmd_patch.h"
 #include "../include/cmd_scan.h"
+#include "../include/cmd_gadgets.h"
 #include "../include/storage.h"
 #include "../include/utils.h"
 #include "../include/ui.h"
@@ -38,6 +39,7 @@ void print_help(void) {
         printf("    inspect   Inspect ELF protections, symbols, and companions\n");
         printf("    patch     Copy binary to <bin>_patched and apply local ld/RPATH\n");
         printf("    template  Generate solve.py, notes.md, and flag.txt.example\n");
+        printf("    gadgets   Scan ELF for common ROP gadgets and target strings (--json)\n");
         printf("    run       Execute solve.py inside challenge dir (--remote, --gdb)\n");
         printf("    note      Append timestamped note or open notes.md in $EDITOR\n");
         printf("    solve     Mark challenge solved (-f flag, --wip, --undo)\n");
@@ -129,6 +131,8 @@ int ctfforge_cli(int argc, char *argv[]) {
         rc = cmd_patch(argc, argv);
     } else if (strcmp(argv[1], "scan") == 0) {
         rc = cmd_scan(argc, argv);
+    } else if (strcmp(argv[1], "gadgets") == 0) {
+        rc = cmd_gadgets(argc, argv);
     } else {
         fprintf(stderr, "Unknown Command: %s\n", argv[1]);
         rc = 1;

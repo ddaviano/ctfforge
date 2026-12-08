@@ -138,6 +138,32 @@ int main(void) {
     test_ensure_executable(tmp_dir);
 
     assert(remove_dir_recursive(tmp_dir) == 0);
+    ElfGadgetReport grep;
+    assert(elf_scan_gadgets("build/ctfforge", &grep) == 1);
+    assert(strcmp(grep.arch, "x86_64") == 0 || strcmp(grep.arch, "aarch64") == 0);
+    assert(grep.gadget_count > 0);
+    assert(grep.string_count > 0);
+
+    int found_ret = 0;
+    for (size_t i = 0; i < grep.gadget_count; i++) {
+        if (strcmp(grep.gadgets[i].disasm, "ret") == 0) {
+            found_ret = 1;
+            break;
+        }
+    }
+    assert(found_ret == 1);
+
+    int found_bin_sh = 0;
+    for (size_t i = 0; i < grep.string_count; i++) {
+        if (strcmp(grep.strings[i].value, "/bin/sh") == 0) {
+            found_bin_sh = 1;
+            break;
+        }
+    }
+    assert(found_bin_sh == 1);
+
+    /* Non-ELF path must fail cleanly */
+    assert(elf_scan_gadgets("/nonexistent/elf_path_xyz", &grep) == 0);
     printf("Test elf_triage... PASSED\n");
     return 0;
 }

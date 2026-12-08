@@ -564,3 +564,202 @@ int elf_ensure_executable(const char *path) {
     close(fd);
     return 1;
 }
+
+typedef struct {
+    const unsigned char *bytes;
+    size_t len;
+    const char *disasm;
+    int arch_mode; /* 0 = both, 1 = x86_64 only, 2 = x86 only */
+} GadgetPattern;
+
+static void add_gadget_hit(ElfGadgetReport *out, unsigned long long vaddr,
+                           const char *disasm) {
+    if (out->gadget_count >= ELF_MAX_GADGETS) {
+        return;
+    }
+
+    for (size_t i = 0; i < out->gadget_count; i++) {
+        if (strcmp(out->gadgets[i].disasm, disasm) == 0) {
+            return;        }
+    }
+
+    out->gadgets[out->gadget_count].vaddr = vaddr;
+    snprintf(out->gadgets[out->gadget_count].disasm,
+             sizeof(out->gadgets[out->gadget_count].disasm), "%s", disasm);
+    out->gadget_count++;
+}
+
+static void add_string_hit(ElfGadgetReport *out, unsigned long long vaddr,
+                           const char *val) {
+    if (out->string_count >= ELF_MAX_STRINGS) {
+        return;
+    }
+    for (size_t i = 0; i < out->string_count; i++) {
+        if (strcmp(out->strings[i].value, val) == 0) {
+            return;
+        }
+    }
+    out->strings[out->string_count].vaddr = vaddr;
+    snprintf(out->strings[out->string_count].value,
+             sizeof(out->strings[out->string_count].value), "%s", val);
+    out->string_count++;
+}
+
+static void scan_exec_section(const unsigned char *buf, size_t size,
+                              unsigned long long base_vaddr, int is_x86_64,
+                              int is_x86, ElfGadgetReport *out) {
+    static const unsigned char p_ret[]         = {0xc3};
+    static const unsigned char p_leave_ret[]   = {0xc9, 0xc3};
+    static const unsigned char p_pop_rdi[]     = {0x5f, 0xc3};
+    static const unsigned char p_pop_rsi[]     = {0x5e, 0xc3};
+    static const unsigned char p_pop_rsi_r15[] = {0x5e, 0x41, 0x5f, 0xc3};
+    static const unsigned char p_pop_rdx[]     = {0x5a, 0xc3};
+    static const unsigned char p_pop_rax[]     = {0x58, 0xc3};
+    static const unsigned char p_pop_rbx[]     = {0x5b, 0xc3};
+    static const unsigned char p_pop_rcx[]     = {0x59, 0xc3};
+    static const unsigned char p_pop_rbp[]     = {0x5d, 0xc3};
+    static const unsigned char p_syscall[]     = {0x0f, 0x05};
+    static const unsigned char p_syscall_ret[] = {0x0f, 0x05, 0xc3};
+    static const unsigned char p_int80[]       = {0xcd, 0x80};
+    static const unsigned char p_int80_ret[]   = {0xcd, 0x80, 0xc3};
+    static const unsigned char p_jmp_rsp[]     = {0xff, 0xe4};
+    static const unsigned char p_call_rax[]    = {0xff, 0xd0};
+
+    static const GadgetPattern patterns[] = {
+        {p_pop_rdi,     sizeof(p_pop_rdi),     "pop rdi; ret",           1},
+        {p_pop_rsi,     sizeof(p_pop_rsi),     "pop rsi; ret",           1},
+        {p_pop_rsi_r15, sizeof(p_pop_rsi_r15), "pop rsi; pop r15; ret",  1},
+        {p_pop_rdx,     sizeof(p_pop_rdx),     "pop rdx; ret",           1},
+        {p_pop_rax,     sizeof(p_pop_rax),     "pop rax; ret",           1},
+        {p_pop_rbx,     sizeof(p_pop_rbx),     "pop rbx; ret",           1},
+        {p_pop_rcx,     sizeof(p_pop_rcx),     "pop rcx; ret",           1},
+        {p_pop_rbp,     sizeof(p_pop_rbp),     "pop rbp; ret",           1},
+        {p_syscall_ret, sizeof(p_syscall_ret), "syscall; ret",           1},
+        {p_syscall,     sizeof(p_syscall),     "syscall",                1},
+        {p_jmp_rsp,     sizeof(p_jmp_rsp),     "jmp rsp",                1},
+        {p_call_rax,    sizeof(p_call_rax),    "call rax",               1},
+        {p_pop_rax,     sizeof(p_pop_rax),     "pop eax; ret",           2},
+        {p_pop_rbx,     sizeof(p_pop_rbx),     "pop ebx; ret",           2},
+        {p_pop_rcx,     sizeof(p_pop_rcx),     "pop ecx; ret",           2},
+        {p_pop_rdx,     sizeof(p_pop_rdx),     "pop edx; ret",           2},
+        {p_pop_rsi,     sizeof(p_pop_rsi),     "pop esi; ret",           2},
+        {p_pop_rdi,     sizeof(p_pop_rdi),     "pop edi; ret",           2},
+        {p_pop_rbp,     sizeof(p_pop_rbp),     "pop ebp; ret",           2},
+        {p_int80_ret,   sizeof(p_int80_ret),   "int 0x80; ret",          2},
+        {p_int80,       sizeof(p_int80),       "int 0x80",               2},
+        {p_jmp_rsp,     sizeof(p_jmp_rsp),     "jmp esp",                2},
+        {p_call_rax,    sizeof(p_call_rax),    "call eax",               2},
+        {p_leave_ret,   sizeof(p_leave_ret),   "leave; ret",             0},
+        {p_ret,         sizeof(p_ret),         "ret",                    0},
+    };
+
+    if (!is_x86_64 && !is_x86) {
+        return;
+    }
+
+    for (size_t off = 0; off < size; off++) {
+        for (size_t p = 0; p < sizeof(patterns) / sizeof(patterns[0]); p++) {
+            if (patterns[p].arch_mode == 1 && !is_x86_64) continue;
+            if (patterns[p].arch_mode == 2 && !is_x86) continue;
+            if (off + patterns[p].len > size) continue;
+            if (memcmp(buf + off, patterns[p].bytes, patterns[p].len) == 0) {
+                add_gadget_hit(out, base_vaddr + off, patterns[p].disasm);
+            }
+        }
+    }
+}
+
+static void scan_rodata_strings(const unsigned char *buf, size_t size,
+                                unsigned long long base_vaddr,
+                                ElfGadgetReport *out) {
+    static const char *const targets[] = {
+        "/bin/sh", "/bin/bash", "sh", "flag.txt", "flag", "cat flag", "%s", "%n"};
+
+    for (size_t off = 0; off < size; off++) {
+        for (size_t t = 0; t < sizeof(targets) / sizeof(targets[0]); t++) {
+            size_t tlen = strlen(targets[t]);
+            if (off + tlen + 1 > size) continue;
+            if (buf[off + tlen] != '\0') continue;
+            if (off > 0 && buf[off - 1] >= 32 && buf[off - 1] <= 126) {
+                continue; /* Hindari substring di tengah kata */
+            }
+            if (memcmp(buf + off, targets[t], tlen) == 0) {
+                add_string_hit(out, base_vaddr + off, targets[t]);
+            }
+        }
+    }
+}
+
+int elf_scan_gadgets(const char *path, ElfGadgetReport *out) {
+    if (!path || path[0] == '\0' || !out) {
+        return 0;
+    }
+    memset(out, 0, sizeof(*out));
+
+    int fd = open(path, O_RDONLY | O_NOFOLLOW);
+    if (fd < 0) {
+        return 0;
+    }
+
+    struct stat st;
+    if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) ||
+        st.st_size < (off_t)sizeof(Elf32_Ehdr) ||
+        st.st_size > ELF_MAX_FILE_BYTES) {
+        close(fd);
+        return 0;
+    }
+
+    if (elf_version(EV_CURRENT) == EV_NONE) {
+        close(fd);
+        return 0;
+    }
+
+    Elf *elf = elf_begin(fd, ELF_C_READ, NULL);
+    if (!elf || elf_kind(elf) != ELF_K_ELF) {
+        if (elf) elf_end(elf);
+        close(fd);
+        return 0;
+    }
+
+    GElf_Ehdr ehdr;
+    if (gelf_getehdr(elf, &ehdr) == NULL) {
+        elf_end(elf);
+        close(fd);
+        return 0;
+    }
+
+    snprintf(out->arch, sizeof(out->arch), "%s", elf_arch_name(ehdr.e_machine));
+    out->pie = (ehdr.e_type == ET_DYN) ? 1 : 0;
+    int is_x86_64 = (ehdr.e_machine == EM_X86_64);
+    int is_x86 = (ehdr.e_machine == EM_386);
+
+    Elf_Scn *scn = NULL;
+    while ((scn = elf_nextscn(elf, scn)) != NULL) {
+        GElf_Shdr shdr;
+        if (gelf_getshdr(scn, &shdr) == NULL) {
+            continue;
+        }
+        if (shdr.sh_type != SHT_PROGBITS || !(shdr.sh_flags & SHF_ALLOC) ||
+            shdr.sh_size == 0) {
+            continue;
+        }
+        Elf_Data *data = elf_getdata(scn, NULL);
+        if (!data || !data->d_buf || data->d_size == 0) {
+            continue;
+        }
+
+        const unsigned char *bytes = (const unsigned char *)data->d_buf;
+        if (shdr.sh_flags & SHF_EXECINSTR) {
+            scan_exec_section(bytes, data->d_size,
+                              (unsigned long long)shdr.sh_addr, is_x86_64,
+                              is_x86, out);
+        } else {
+            scan_rodata_strings(bytes, data->d_size,
+                                (unsigned long long)shdr.sh_addr, out);
+        }
+    }
+
+    elf_end(elf);
+    close(fd);
+    return 1;
+}

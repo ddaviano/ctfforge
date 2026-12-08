@@ -17,6 +17,7 @@
 #include "../include/cmd_delete.h"
 #include "../include/cmd_path.h"
 #include "../include/cmd_inspect.h"
+#include "../include/cmd_writeup.h"
 #include "../include/cmd_stats.h"
 #include "../include/cmd_template.h"
 #include "../include/cmd_note.h"
@@ -505,6 +506,74 @@ int main(void) {
 
     char *gd_bad[] = {"ctfforge", "gadgets", "/tmp/definitely_missing_elf_xyz"};
     assert(cmd_gadgets(3, gd_bad) == 1);
+
+    /* Test cmd_writeup (Jekyll front-matter, redaction, --force) */
+    char wu_dir[] = "/tmp/cfwuXXXXXX";
+    assert(mkdtemp(wu_dir) != NULL);
+
+    char wu_notes[512];
+    char wu_solve[512];
+    char wu_out[512];
+    snprintf(wu_notes, sizeof(wu_notes), "%s/notes.md", wu_dir);
+    snprintf(wu_solve, sizeof(wu_solve), "%s/solve.py", wu_dir);
+    snprintf(wu_out, sizeof(wu_out), "%s/post.md", wu_dir);
+
+    FILE *wnf = fopen(wu_notes, "w");
+    assert(wnf != NULL);
+    fprintf(wnf, "- Found secret flag: CTF{super_secret_flag}\n");
+    fclose(wnf);
+
+    FILE *wsf = fopen(wu_solve, "w");
+    assert(wsf != NULL);
+    fprintf(wsf, "print('CTF{super_secret_flag}')\n");
+    fclose(wsf);
+
+    char *wu_add[] = {"ctfforge", "add", "-n", "Heap Note", "-e", "USM CTF",
+                      "-c", "pwn", "-y", "2026", "-p", wu_dir,
+                      "-r", "nc ctf.local 9001"};
+    assert(cmd_add(14, wu_add) == 0);
+
+    unsigned int wu_id = 0;
+    for (unsigned int cand = 1; cand < 100; cand++) {
+        Challenge tmp;
+        if (db_get_by_id(cand, &tmp) == 1) {
+            if (strcmp(tmp.name, "Heap Note") == 0) {
+                wu_id = cand;
+            }
+            db_free_challenge(&tmp);
+        }
+    }
+    assert(wu_id > 0);
+
+    char wu_id_str[32];
+    snprintf(wu_id_str, sizeof(wu_id_str), "%u", wu_id);
+
+    char *wu_solve_cmd[] = {"ctfforge", "solve", wu_id_str, "-f", "CTF{super_secret_flag}"};
+    assert(cmd_solve(5, wu_solve_cmd) == 0);
+
+    char *wu_cmd[] = {"ctfforge", "writeup", wu_id_str, "-o", wu_out};
+    assert(cmd_writeup(5, wu_cmd) == 0);
+    /* Second run without --force must fail */
+    assert(cmd_writeup(5, wu_cmd) == 1);
+
+    char *wu_cmd_force[] = {"ctfforge", "writeup", wu_id_str, "-o", wu_out, "--force"};
+    assert(cmd_writeup(6, wu_cmd_force) == 0);
+
+    rfp = fopen(wu_out, "r");
+    assert(rfp != NULL);
+    nread = fread(out, 1, sizeof(out) - 1, rfp);
+    out[nread] = '\0';
+    fclose(rfp);
+
+    assert(strstr(out, "layout: post") != NULL);
+    assert(strstr(out, "Writeup: Heap Note (USM CTF 2026)") != NULL);
+    assert(strstr(out, "<REDACTED>") != NULL);
+    assert(strstr(out, "CTF{super_secret_flag}") == NULL);
+
+    remove(wu_out);
+    remove(wu_solve);
+    remove(wu_notes);
+    rmdir(wu_dir);
 
     db_close();
 

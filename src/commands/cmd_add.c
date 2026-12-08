@@ -72,8 +72,8 @@ int cmd_add(int argc, char *argv[]) {
     }
 
     char norm_path[512] = {0};
-    if (!normalize_path(path, norm_path, sizeof(norm_path))) {
-        ui_err("Path terlalu panjang.");
+    if (!resolve_real_path(path, norm_path, sizeof(norm_path))) {
+        ui_err("Path tidak ditemukan atau tidak valid.");
         return 1;
     }
 

@@ -223,9 +223,20 @@ int cmd_import(int argc, char *argv[]) {
     }
 
     const char *final_name = custom_name ? custom_name : filename;
+    char real_filepath[512] = {0};
+    if (!resolve_real_path(filepath, real_filepath, sizeof(real_filepath))) {
+        ui_err("Gagal menyelesaikan path absolut untuk file import.");
+        if (is_archive) {
+            remove_dir_recursive(extract_dir);
+        } else {
+            remove(filepath);
+        }
+        return 1;
+    }
+
     char bin_path[512] = {0};
     char elf_summary[256] = {0};
-    elf_try_triage_path(filepath, bin_path, sizeof(bin_path), elf_summary,
+    elf_try_triage_path(real_filepath, bin_path, sizeof(bin_path), elf_summary,
                         sizeof(elf_summary));
 
     Challenge c = {
@@ -233,7 +244,7 @@ int cmd_import(int argc, char *argv[]) {
         .event = (char *)event,
         .category = category,
         .year = (unsigned int)year,
-        .path = filepath,
+        .path = real_filepath,
         .status = STATUS_TODO,
         .notes = "",
         .binary_path = bin_path,

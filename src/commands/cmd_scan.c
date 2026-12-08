@@ -7,6 +7,7 @@
 #include "../../include/utils.h"
 #include "../../include/sha256.h"
 #include <ctype.h>
+#include <strings.h>
 #include <dirent.h>
 #include <getopt.h>
 #include <stdio.h>
@@ -174,6 +175,19 @@ static int has_ext_ci(const char *name, const char *ext) {
     return 1;
 }
 
+static int is_doc_or_meta_file(const char *fn) {
+    if (strcasecmp(fn, "README") == 0 || strcasecmp(fn, "README.md") == 0 ||
+        strcasecmp(fn, "README.txt") == 0 || strcasecmp(fn, "README.rst") == 0 ||
+        strcasecmp(fn, "LICENSE") == 0 || strcasecmp(fn, "LICENSE.md") == 0 ||
+        strcasecmp(fn, "LICENSE.txt") == 0 || strcasecmp(fn, "CHANGELOG.md") == 0 ||
+        strcasecmp(fn, "CONTRIBUTING.md") == 0 || strcasecmp(fn, ".gitignore") == 0) {
+        return 1;
+    }
+    return has_ext_ci(fn, ".md") || has_ext_ci(fn, ".rst") ||
+           has_ext_ci(fn, ".pdf") || has_ext_ci(fn, ".doc") ||
+           has_ext_ci(fn, ".docx");
+}
+
 static ChallengeCategory detect_non_elf_category(const char *dir_path) {
     DIR *dir = opendir(dir_path);
     if (!dir) {
@@ -181,7 +195,7 @@ static ChallengeCategory detect_non_elf_category(const char *dir_path) {
     }
 
     ChallengeCategory guess = CATEGORY_UNKNOWN;
-    int has_any_file = 0;
+    int has_challenge_file = 0;
     struct dirent *entry;
 
     while ((entry = readdir(dir)) != NULL) {
@@ -198,9 +212,13 @@ static ChallengeCategory detect_non_elf_category(const char *dir_path) {
         if (lstat(child, &st) != 0 || !S_ISREG(st.st_mode)) {
             continue;
         }
-        has_any_file = 1;
 
         const char *fn = entry->d_name;
+        if (is_doc_or_meta_file(fn)) {
+            continue;
+        }
+        has_challenge_file = 1;
+
         if (has_ext_ci(fn, ".pcap") || has_ext_ci(fn, ".pcapng") ||
             has_ext_ci(fn, ".evtx") || has_ext_ci(fn, ".mem") ||
             has_ext_ci(fn, ".e01")  || has_ext_ci(fn, ".ad1")) {
@@ -224,7 +242,7 @@ static ChallengeCategory detect_non_elf_category(const char *dir_path) {
     if (guess != CATEGORY_UNKNOWN) {
         return guess;
     }
-    return has_any_file ? CATEGORY_MISC : CATEGORY_UNKNOWN;
+    return has_challenge_file ? CATEGORY_MISC : CATEGORY_UNKNOWN;
 }
 
 static void try_hash_local_flag(const char *dir_path,
@@ -262,7 +280,7 @@ static void try_hash_local_flag(const char *dir_path,
     fclose(fp);
 }
 
-static void register_scanned_dir(const char *dir_path, ScanCtx *ctx) {
+static int register_scanned_dir(const char *dir_path, ScanCtx *ctx) {
     char bin_path[512] = {0};
     char elf_summary[256] = {0};
     int has_elf = detect_direct_elf_in_dir(dir_path, bin_path, sizeof(bin_path),
@@ -272,21 +290,28 @@ static void register_scanned_dir(const char *dir_path, ScanCtx *ctx) {
     if (!has_elf) {
         file_guess = detect_non_elf_category(dir_path);
         if (file_guess == CATEGORY_UNKNOWN && ctx->forced_cat == CATEGORY_UNKNOWN) {
-            return;
+            return 0;
         }
     }
 
     char norm_path[512] = {0};
-    if (!normalize_path(dir_path, norm_path, sizeof(norm_path))) {
+    if (!resolve_real_path(dir_path, norm_path, sizeof(norm_path))) {
         ctx->failed++;
-        return;
+        return 0;
+    }
+
+    char real_bin[512] = {0};
+    if (bin_path[0] != '\0') {
+        if (!resolve_real_path(bin_path, real_bin, sizeof(real_bin))) {
+            snprintf(real_bin, sizeof(real_bin), "%s", bin_path);
+        }
     }
 
     char name_buf[256];
     infer_name_from_path(norm_path, name_buf, sizeof(name_buf));
     if (has_control_chars(name_buf) || has_control_chars(norm_path)) {
         ctx->failed++;
-        return;
+        return 0;
     }
 
     ChallengeCategory cat =
@@ -306,7 +331,7 @@ static void register_scanned_dir(const char *dir_path, ScanCtx *ctx) {
         .path = norm_path,
         .status = STATUS_TODO,
         .notes = "",
-        .binary_path = bin_path,
+        .binary_path = real_bin,
         .elf_summary = elf_summary,
         .flag = "",
         .remote = "",
@@ -316,7 +341,7 @@ static void register_scanned_dir(const char *dir_path, ScanCtx *ctx) {
 
     int ins = db_insert_ex(&c);
     if (ins == 1) {
-        elf_ensure_executable(bin_path);
+        elf_ensure_executable(real_bin);
         if (ui_use_color()) {
             printf("  \033[38;2;247;168;184m+\033[0m ");
             print_safe(name_buf);
@@ -331,15 +356,22 @@ static void register_scanned_dir(const char *dir_path, ScanCtx *ctx) {
             putchar('\n');
         }
         ctx->added++;
+        return 1;
     } else if (ins == 0) {
         ctx->skipped++;
+        return 1;
     } else {
         ctx->failed++;
+        return 0;
     }
 }
 
 static void scan_recursive(const char *dir_path, int depth, ScanCtx *ctx) {
     if (depth > SCAN_MAX_DEPTH) {
+        return;
+    }
+
+    if (register_scanned_dir(dir_path, ctx)) {
         return;
     }
 

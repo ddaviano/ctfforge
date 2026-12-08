@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <unistd.h>
 #include "../include/ctfforge.h"
 #include "../include/storage.h"
@@ -42,6 +43,57 @@ void capture_stdout(void (*func)(void), char *buffer, size_t max_len) {
     remove("temp_out.txt");
 }
 
+static void copy_file_bytes(const char *src, const char *dst, mode_t mode) {
+    FILE *in = fopen(src, "rb");
+    assert(in != NULL);
+    FILE *out = fopen(dst, "wb");
+    assert(out != NULL);
+    char buf[4096];
+    size_t nr;
+    while ((nr = fread(buf, 1, sizeof(buf), in)) > 0) {
+        assert(fwrite(buf, 1, nr, out) == nr);
+    }
+    fclose(in);
+    fclose(out);
+    assert(chmod(dst, mode) == 0);
+}
+
+static int find_system_linker_and_libc(char *out_ld, size_t ld_sz,
+                                       char *out_libc, size_t libc_sz) {
+    const char *lds[] = {
+        "/lib64/ld-linux-x86-64.so.2",
+        "/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2",
+        "/lib/ld-linux-aarch64.so.1",
+        "/lib/aarch64-linux-gnu/ld-linux-aarch64.so.1",
+    };
+    const char *libcs[] = {
+        "/lib64/libc.so.6",
+        "/lib/x86_64-linux-gnu/libc.so.6",
+        "/lib/libc.so.6",
+        "/lib/aarch64-linux-gnu/libc.so.6",
+    };
+    const char *found_ld = NULL;
+    const char *found_libc = NULL;
+    for (size_t i = 0; i < sizeof(lds) / sizeof(lds[0]); i++) {
+        if (access(lds[i], R_OK) == 0) {
+            found_ld = lds[i];
+            break;
+        }
+    }
+    for (size_t i = 0; i < sizeof(libcs) / sizeof(libcs[0]); i++) {
+        if (access(libcs[i], R_OK) == 0) {
+            found_libc = libcs[i];
+            break;
+        }
+    }
+    if (!found_ld || !found_libc) {
+        return 0;
+    }
+    snprintf(out_ld, ld_sz, "%s", found_ld);
+    snprintf(out_libc, libc_sz, "%s", found_libc);
+    return 1;
+}
+
 char *args_a1[] = {"ctfforge", "list", NULL};
 void run_list_a1(void) { cmd_list(2, args_a1); }
 
@@ -77,17 +129,32 @@ int main(void) {
     char *a7[] = {"ctfforge", "list", "-y", "1999", NULL};
     assert(cmd_list(4, a7) == 1);
 
-    char *c1[] = {"ctfforge", "add", "-n", "Test Chal", "-e", "Test Ev", "-c", "pwn", "-y", "2023", "-p", "path/test"};
+    /* Reject non-existent path in add and edit -p */
+    char *bad_missing[] = {"ctfforge", "add", "-n", "Missing", "-e", "Ev", "-c", "pwn", "-y", "2024", "-p", "/tmp/ctfforge_definitely_missing_xyz123"};
+    assert(cmd_add(12, bad_missing) == 1);
+
+    char add_tmp[] = "/tmp/cfaddtestXXXXXX";
+    assert(mkdtemp(add_tmp) != NULL);
+
+    char *c1[] = {"ctfforge", "add", "-n", "Test Chal", "-e", "Test Ev", "-c", "pwn", "-y", "2023", "-p", add_tmp};
     assert(cmd_add(12, c1) == 0);
+
+    Challenge added_c1;
+    assert(db_get_by_id(3, &added_c1) == 1);
+    assert(added_c1.path[0] == '/');
+    db_free_challenge(&added_c1);
+
+    char *bad_edit_p[] = {"ctfforge", "edit", "-p", "/tmp/ctfforge_definitely_missing_xyz123", "3"};
+    assert(cmd_edit(5, bad_edit_p) == 1);
 
     char *c2[] = {"ctfforge", "show", "1"};
     assert(cmd_show(3, c2) == 0);
 
     /* Reject empty & control-char inputs in cmd_add */
-    char *bad_empty[] = {"ctfforge", "add", "-n", "", "-e", "Ev", "-c", "pwn", "-y", "2024", "-p", "path/e"};
+    char *bad_empty[] = {"ctfforge", "add", "-n", "", "-e", "Ev", "-c", "pwn", "-y", "2024", "-p", add_tmp};
     assert(cmd_add(12, bad_empty) == 1);
 
-    char *bad_ctrl[] = {"ctfforge", "add", "-n", "Evil\x1b[31m", "-e", "Ev", "-c", "pwn", "-y", "2024", "-p", "path/c"};
+    char *bad_ctrl[] = {"ctfforge", "add", "-n", "Evil\x1b[31m", "-e", "Ev", "-c", "pwn", "-y", "2024", "-p", add_tmp};
     assert(cmd_add(12, bad_ctrl) == 1);
 
     /* Reject path traversal in import URL before touching network */
@@ -164,17 +231,7 @@ int main(void) {
     assert(dir != NULL);
     char cbin[512];
     snprintf(cbin, sizeof(cbin), "%s/chall", dir);
-    FILE *in = fopen("build/ctfforge", "rb");
-    assert(in != NULL);
-    FILE *bout = fopen(cbin, "wb");
-    assert(bout != NULL);
-    char copybuf[4096];
-    size_t nr;
-    while ((nr = fread(copybuf, 1, sizeof(copybuf), in)) > 0) {
-        assert(fwrite(copybuf, 1, nr, bout) == nr);
-    }
-    fclose(in);
-    fclose(bout);
+    copy_file_bytes("build/ctfforge", cbin, 0755);
 
     char clibc[512];
     snprintf(clibc, sizeof(clibc), "%s/libc.so.6", dir);
@@ -233,8 +290,9 @@ int main(void) {
     assert(cmd_delete(3, del_ok) == 0);
 
     assert(remove_dir_recursive(dir) == 0);
+    assert(remove_dir_recursive(add_tmp) == 0);
 
-    /* --purge: tolak symlink di tengah path dan komponen "." */
+    /* --purge: tolak entri lama path relatif, symlink di tengah path, dan izinkan path absolut sah di dalam challenges/ */
     char sandbox[] = "/tmp/cfpurgeXXXXXX";
     assert(mkdtemp(sandbox) != NULL);
     char oldcwd[1024];
@@ -242,12 +300,22 @@ int main(void) {
     assert(chdir(sandbox) == 0);
     assert(mkdir("challenges", 0700) == 0);
     assert(mkdir("challenges/other", 0700) == 0);
+    assert(mkdir("challenges/legacy_rel", 0700) == 0);
+    assert(mkdir("challenges/valid_abs", 0700) == 0);
     assert(mkdir("victim", 0700) == 0);
     assert(mkdir("victim/keep", 0700) == 0);
     assert(symlink("../victim", "challenges/link") == 0);
 
-    const char *unsafe[] = {"challenges/link/keep", "challenges/link",
-                            "challenges/./.", "challenges/other//x"};
+    char real_sandbox[512] = {0};
+    assert(resolve_real_path(sandbox, real_sandbox, sizeof(real_sandbox)) == 1);
+
+    char abs_link_keep[600], abs_link[600], abs_dot[600], abs_valid[600];
+    snprintf(abs_link_keep, sizeof(abs_link_keep), "%s/challenges/link/keep", real_sandbox);
+    snprintf(abs_link, sizeof(abs_link), "%s/challenges/link", real_sandbox);
+    snprintf(abs_dot, sizeof(abs_dot), "%s/challenges/./other", real_sandbox);
+    snprintf(abs_valid, sizeof(abs_valid), "%s/challenges/valid_abs", real_sandbox);
+
+    const char *unsafe[] = {"challenges/legacy_rel", abs_link_keep, abs_link, abs_dot};
     for (size_t i = 0; i < sizeof(unsafe) / sizeof(unsafe[0]); i++) {
         assert(db_insert("P", "E", CATEGORY_PWN, 2026, unsafe[i]) != 0);
         Challenge *all = NULL;
@@ -264,11 +332,30 @@ int main(void) {
         assert(cmd_delete(4, dp) == 1);
         assert(access("victim/keep", F_OK) == 0);
         assert(access("challenges/other", F_OK) == 0);
+        assert(access("challenges/legacy_rel", F_OK) == 0);
     }
+
+    /* Valid absolute path under challenges/ must succeed with --purge */
+    assert(db_insert("ValidAbs", "E", CATEGORY_PWN, 2026, abs_valid) == 1);
+    {
+        Challenge *all = NULL;
+        int n = db_get_all(&all);
+        unsigned int last = 0;
+        for (int j = 0; j < n; j++) {
+            if (all[j].id > last) last = all[j].id;
+        }
+        db_free_all(all, n);
+        char idbuf[16];
+        snprintf(idbuf, sizeof(idbuf), "%u", last);
+        char *dp_ok[] = {"ctfforge", "delete", "--purge", idbuf};
+        assert(cmd_delete(4, dp_ok) == 0);
+        assert(access("challenges/valid_abs", F_OK) != 0);
+    }
+
     assert(chdir(oldcwd) == 0);
     assert(remove_dir_recursive(sandbox) == 0);
 
-    /* Test cmd_run, cmd_patch, and cmd_scan */
+    /* Test cmd_run, cmd_patch (including execution from challenge dir), and cmd_scan */
     char v10dir[] = "/tmp/cfv10XXXXXX";
     assert(mkdtemp(v10dir) != NULL);
 
@@ -282,23 +369,34 @@ int main(void) {
     assert(mkdir(scan_sub1, 0700) == 0);
     assert(mkdir(scan_sub2, 0700) == 0);
 
+    /* Parent dir with only README.md must NOT be registered as a challenge */
+    char readme_path[560];
+    snprintf(readme_path, sizeof(readme_path), "%s/README.md", scan_root);
+    FILE *rf = fopen(readme_path, "w");
+    assert(rf != NULL);
+    fputs("# Archive Index\n", rf);
+    fclose(rf);
+
     char chall_dir[512];
     snprintf(chall_dir, sizeof(chall_dir), "%s/archive/2025/rev/crackme1", v10dir);
     assert(mkdir(chall_dir, 0700) == 0);
 
+    /* Subfolder src/ inside challenge dir must NOT be registered separately */
+    char chall_src_dir[560];
+    snprintf(chall_src_dir, sizeof(chall_src_dir), "%s/src", chall_dir);
+    assert(mkdir(chall_src_dir, 0700) == 0);
+    char chall_src_file[600];
+    snprintf(chall_src_file, sizeof(chall_src_file), "%s/main.c", chall_src_dir);
+    FILE *sf = fopen(chall_src_file, "w");
+    assert(sf != NULL);
+    fputs("int main(void) { return 0; }\n", sf);
+    fclose(sf);
+
     char scan_bin[560];
     snprintf(scan_bin, sizeof(scan_bin), "%s/crackme", chall_dir);
-    FILE *bin_src = fopen("build/ctfforge", "rb");
-    assert(bin_src != NULL);
-    FILE *bin_dst = fopen(scan_bin, "wb");
-    assert(bin_dst != NULL);
-    while ((nr = fread(copybuf, 1, sizeof(copybuf), bin_src)) > 0) {
-        assert(fwrite(copybuf, 1, nr, bin_dst) == nr);
-    }
-    fclose(bin_src);
-    fclose(bin_dst);
+    copy_file_bytes("build/ctfforge", scan_bin, 0755);
 
-    /* cmd_scan should discover crackme1 with category=rev and year=2025 */
+    /* cmd_scan should discover crackme1 with category=rev and year=2025, skipping README parent & src/ subfolder */
     char *sc_args[] = {"ctfforge", "scan", scan_root, "-e", "ArchiveCTF"};
     assert(cmd_scan(5, sc_args) == 0);
 
@@ -310,11 +408,15 @@ int main(void) {
     assert(total_sc > 0);
     unsigned int scanned_id = 0;
     for (int i = 0; i < total_sc; i++) {
+        assert(strcmp(all_after_scan[i].name, "archive") != 0);
+        assert(strcmp(all_after_scan[i].name, "src") != 0);
         if (strcmp(all_after_scan[i].name, "crackme1") == 0) {
             scanned_id = all_after_scan[i].id;
             assert(all_after_scan[i].category == CATEGORY_REV);
             assert(all_after_scan[i].year == 2025);
             assert(strcmp(all_after_scan[i].event, "ArchiveCTF") == 0);
+            assert(all_after_scan[i].path[0] == '/');
+            assert(all_after_scan[i].binary_path[0] == '/');
         }
     }
     db_free_all(all_after_scan, total_sc);
@@ -327,13 +429,15 @@ int main(void) {
     char *pt_fail[] = {"ctfforge", "patch", sid_buf};
     assert(cmd_patch(3, pt_fail) == 1);
 
-    /* If patchelf is installed, test patching with dummy companion libc/ld */
-    if (access("/usr/bin/patchelf", X_OK) == 0) {
-        char fake_libc[560];
+    /* If patchelf + host libc/ld are available, patch and execute binary from inside chall_dir */
+    char sys_ld[256] = {0}, sys_libc[256] = {0};
+    if (access("/usr/bin/patchelf", X_OK) == 0 &&
+        find_system_linker_and_libc(sys_ld, sizeof(sys_ld), sys_libc, sizeof(sys_libc))) {
+        char fake_libc[560], fake_ld[560];
         snprintf(fake_libc, sizeof(fake_libc), "%s/libc.so.6", chall_dir);
-        FILE *fl = fopen(fake_libc, "w");
-        assert(fl != NULL);
-        fclose(fl);
+        snprintf(fake_ld, sizeof(fake_ld), "%s/ld-linux-x86-64.so.2", chall_dir);
+        copy_file_bytes(sys_libc, fake_libc, 0755);
+        copy_file_bytes(sys_ld, fake_ld, 0755);
 
         assert(cmd_patch(3, pt_fail) == 0);
 
@@ -341,6 +445,20 @@ int main(void) {
         assert(db_get_by_id(scanned_id, &patched_chal) == 1);
         assert(strstr(patched_chal.binary_path, "_patched") != NULL);
         assert(access(patched_chal.binary_path, X_OK) == 0);
+
+        /* Execute patched binary with CWD inside chall_dir to verify absolute RPATH & interpreter */
+        assert(chdir(chall_dir) == 0);
+        pid_t pid = fork();
+        assert(pid >= 0);
+        if (pid == 0) {
+            execl(patched_chal.binary_path, patched_chal.binary_path, "--help", (char *)NULL);
+            _exit(127);
+        }
+        int wstatus = 0;
+        assert(waitpid(pid, &wstatus, 0) == pid);
+        assert(WIFEXITED(wstatus) && WEXITSTATUS(wstatus) == 0);
+        assert(chdir(oldcwd) == 0);
+
         db_free_challenge(&patched_chal);
     }
 

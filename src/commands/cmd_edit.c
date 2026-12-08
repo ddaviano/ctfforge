@@ -157,9 +157,9 @@ int cmd_edit(int argc, char *argv[]) {
     if (opt_flag) updated.flag = (char *)opt_flag;
     if (opt_remote) updated.remote = (char *)opt_remote;
     if (opt_path) {
-        if (!normalize_path(opt_path, norm_path, sizeof(norm_path))) {
+        if (!resolve_real_path(opt_path, norm_path, sizeof(norm_path))) {
             db_free_challenge(&chal);
-            ui_err("Path terlalu panjang.");
+            ui_err("Path tidak ditemukan atau tidak valid.");
             return 1;
         }
         updated.path = norm_path;
@@ -172,7 +172,6 @@ int cmd_edit(int argc, char *argv[]) {
             updated.elf_summary = "";
         }
     }
-
     int upd = db_update(&updated);
     db_free_challenge(&chal);
 

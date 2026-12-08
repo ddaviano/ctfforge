@@ -26,4 +26,7 @@ int normalize_path(const char *in, char *out, size_t size);
 int parse_remote_endpoint(const char *remote, char *host, size_t host_sz,
                           int *out_port);
 int remove_dir_recursive(const char *path);
+int normalize_path(const char *in, char *out, size_t size);
+int resolve_real_path(const char *in, char *out, size_t size);
+
 #endif // !UTILS_H

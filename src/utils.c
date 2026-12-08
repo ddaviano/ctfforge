@@ -1,6 +1,8 @@
-#define _POSIX_C_SOURCE 200809L
+#define _DEFAULT_SOURCE
+#include <linux/limits.h>
 #include "../include/utils.h"
 #include <ctype.h>
+#include <limits.h>
 #include <dirent.h>
 #include <errno.h>
 #include <stddef.h>
@@ -385,6 +387,22 @@ int normalize_path(const char *in, char *out, size_t size) {
     }
     memcpy(out, in, len);
     out[len] = '\0';
+    return 1;
+}
+
+int resolve_real_path(const char *in, char *out, size_t size) {
+    if (!in || !out || size == 0 || in[0] == '\0') {
+        return 0;
+    }
+    char resolved[PATH_MAX];
+    if (realpath(in, resolved) == NULL) {
+        return 0;
+    }
+    size_t len = strlen(resolved);
+    if (len >= size) {
+        return 0;
+    }
+    memcpy(out, resolved, len + 1);
     return 1;
 }
 

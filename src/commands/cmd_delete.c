@@ -1,4 +1,4 @@
-#define _POSIX_C_SOURCE 200809L
+#define _DEFAULT_SOURCE
 #include "../../include/cmd_delete.h"
 #include "../../include/storage.h"
 #include "../../include/ui.h"
@@ -9,15 +9,15 @@
 #include <string.h>
 #include <sys/stat.h>
 
-static int has_safe_components(const char *path) {
+static int has_safe_components(const char *path, size_t root_len) {
     char prefix[1024];
     size_t len = strlen(path);
-    if (len >= sizeof(prefix)) {
+    if (len >= sizeof(prefix) || root_len + 1 >= len) {
         return 0;
     }
     memcpy(prefix, path, len + 1);
 
-    char *part = prefix + 11;
+    char *part = prefix + root_len + 1;
     while (part) {
         char *slash = strchr(part, '/');
         if (slash) {
@@ -44,21 +44,33 @@ static int has_safe_components(const char *path) {
 }
 
 static int is_safe_purge_path(const char *path) {
-    if (!path || strncmp(path, "challenges/", 11) != 0) {
-        return 0;
-    }
-    const char *sub = path + 11;
-    if (sub[0] == '\0' || strcmp(sub, ".") == 0 || strcmp(sub, "..") == 0 ||
-        strstr(path, "..") != NULL || strchr(path, '\\') != NULL ||
-        has_control_chars(path)) {
+    if (!path || path[0] != '/' || strstr(path, "..") != NULL ||
+        strchr(path, '\\') != NULL || has_control_chars(path)) {
         return 0;
     }
 
     struct stat root_st;
-    if (lstat("challenges", &root_st) != 0 || !S_ISDIR(root_st.st_mode)) {
+    if (lstat("challenges", &root_st) != 0 || S_ISLNK(root_st.st_mode) ||
+        !S_ISDIR(root_st.st_mode)) {
         return 0;
     }
-    return has_safe_components(path);
+
+    char real_root[512] = {0};
+    if (!resolve_real_path("challenges", real_root, sizeof(real_root))) {
+        return 0;
+    }
+
+    size_t rlen = strlen(real_root);
+    if (strncmp(path, real_root, rlen) != 0 || path[rlen] != '/') {
+        return 0;
+    }
+
+    const char *sub = path + rlen + 1;
+    if (sub[0] == '\0' || strcmp(sub, ".") == 0 || strcmp(sub, "..") == 0) {
+        return 0;
+    }
+
+    return has_safe_components(path, rlen);
 }
 
 int cmd_delete(int argc, char *argv[]) {
@@ -99,10 +111,19 @@ int cmd_delete(int argc, char *argv[]) {
         return 1;
     }
 
-    if (purge && !is_safe_purge_path(chal.path)) {
-        ui_err("--purge ditolak karena path berada di luar challenges/ atau tidak aman.");
-        db_free_challenge(&chal);
-        return 1;
+    if (purge) {
+        if (!chal.path || chal.path[0] != '/') {
+            ui_err("--purge ditolak untuk entri lama dengan path relatif. "
+                   "Perbarui path terlebih dahulu lewat: ctfforge edit %u -p <path>",
+                   id);
+            db_free_challenge(&chal);
+            return 1;
+        }
+        if (!is_safe_purge_path(chal.path)) {
+            ui_err("--purge ditolak karena path berada di luar challenges/ atau tidak aman.");
+            db_free_challenge(&chal);
+            return 1;
+        }
     }
 
     int del = db_delete(id);

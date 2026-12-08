@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <limits.h>
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -190,12 +191,33 @@ int cmd_patch(int argc, char *argv[]) {
         elf_ensure_executable(ld_path);
     }
 
-    char rpath_dir[512] = {0};
-    if (libc_path[0] != '\0') {
-        extract_dir_part(libc_path, rpath_dir, sizeof(rpath_dir));
+    char real_ld[512] = {0};
+    if (ld_path[0] != '\0') {
+        if (!resolve_real_path(ld_path, real_ld, sizeof(real_ld))) {
+            ui_err("Gagal menyelesaikan path absolut interpreter: %s", ld_path);
+            if (strcmp(src_bin, patched_bin) != 0) {
+                unlink(patched_bin);
+            }
+            db_free_challenge(&chal);
+            return 1;
+        }
     }
 
-    if (!run_patchelf(ld_path[0] != '\0' ? ld_path : NULL,
+    char rpath_dir[512] = {0};
+    if (libc_path[0] != '\0') {
+        char raw_rpath[512] = {0};
+        extract_dir_part(libc_path, raw_rpath, sizeof(raw_rpath));
+        if (!resolve_real_path(raw_rpath, rpath_dir, sizeof(rpath_dir))) {
+            ui_err("Gagal menyelesaikan path absolut RPATH: %s", raw_rpath);
+            if (strcmp(src_bin, patched_bin) != 0) {
+                unlink(patched_bin);
+            }
+            db_free_challenge(&chal);
+            return 1;
+        }
+    }
+
+    if (!run_patchelf(real_ld[0] != '\0' ? real_ld : NULL,
                       rpath_dir[0] != '\0' ? rpath_dir : NULL, patched_bin)) {
         if (strcmp(src_bin, patched_bin) != 0) {
             unlink(patched_bin);
@@ -215,8 +237,8 @@ int cmd_patch(int argc, char *argv[]) {
     }
 
     ui_ok("Binary berhasil di-patch -> %s", patched_bin);
-    if (ld_path[0] != '\0') {
-        ui_kv("Interp", ld_path, 4);
+    if (real_ld[0] != '\0') {
+        ui_kv("Interp", real_ld, 4);
     }
     if (rpath_dir[0] != '\0') {
         ui_kv("RPATH", rpath_dir, 4);
